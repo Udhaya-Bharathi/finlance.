@@ -32,27 +32,33 @@ export default function FraudGraph({ nodes = [], edges = [] }) {
           selector: 'node',
           style: {
             'background-color': '#2563eb',
+            'border-width': 2,
+            'border-color': '#60a5fa',
             label: 'data(label)',
             color: '#f8fafc',
             'text-background-color': '#0f172a',
-            'text-background-opacity': 0.85,
-            'text-background-padding': '2px',
+            'text-background-opacity': 0.9,
+            'text-background-padding': '3px',
             'text-background-shape': 'roundrectangle',
             'font-size': '10px',
             'font-weight': 'bold',
             'text-valign': 'bottom',
-            'text-margin-y': 6,
-            width: 28,
-            height: 28,
+            'text-margin-y': 8,
+            width: 30,
+            height: 30,
           },
         },
         {
           selector: 'node[type = "merchant"]',
-          style: { shape: 'round-rectangle', 'background-color': '#7c3aed' },
+          style: { shape: 'round-hexagon', 'background-color': '#7c3aed', 'border-color': '#a78bfa' },
         },
         {
           selector: 'node[flagged = "yes"]',
-          style: { 'background-color': '#ef4444', 'border-width': 2, 'border-color': '#991b1b' },
+          style: { 'background-color': '#dc2626', 'border-width': 3, 'border-color': '#fca5a5' },
+        },
+        {
+          selector: 'node:selected',
+          style: { 'border-width': 4, 'border-color': '#facc15' },
         },
         {
           selector: 'edge',
@@ -61,13 +67,20 @@ export default function FraudGraph({ nodes = [], edges = [] }) {
             'line-color': '#64748b',
             'target-arrow-color': '#64748b',
             'target-arrow-shape': 'triangle',
+            'arrow-scale': 1.1,
             'curve-style': 'bezier',
-            'control-point-step-size': 36,
+            'control-point-step-size': 44,
           },
         },
         {
           selector: 'edge[risky = "yes"]',
-          style: { 'line-color': '#ef4444', 'target-arrow-color': '#ef4444', width: 2.4 },
+          style: {
+            'line-color': '#ef4444',
+            'target-arrow-color': '#ef4444',
+            'line-style': 'dashed',
+            'line-dash-pattern': [6, 3],
+            width: 2.4,
+          },
         },
         {
           selector: 'edge:selected',
@@ -77,11 +90,20 @@ export default function FraudGraph({ nodes = [], edges = [] }) {
             color: '#f8fafc',
             'text-background-color': '#0f172a',
             'text-background-opacity': 0.9,
-            'text-background-padding': '2px',
+            'text-background-padding': '3px',
           },
         },
       ],
-      layout: { name: 'cose', animate: false, padding: 36, nodeRepulsion: 12000, idealEdgeLength: 110 },
+      layout: {
+        name: 'cose',
+        animate: false,
+        padding: 48,
+        nodeRepulsion: 120000,
+        idealEdgeLength: 140,
+        edgeElasticity: 80,
+        componentSpacing: 120,
+        numIter: 800,
+      },
     });
 
     cy.on('tap', 'node', (evt) => {
@@ -120,7 +142,7 @@ export default function FraudGraph({ nodes = [], edges = [] }) {
       <div
         ref={containerRef}
         aria-label="Interactive Transaction Fraud Network Graph"
-        style={{ width: '100%', height: '380px', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--surface)' }}
+        style={{ width: '100%', height: '440px', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--surface)' }}
       />
       {selectedNode && (
         <div style={{ marginTop: '0.85rem', padding: '0.85rem', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)' }}>
