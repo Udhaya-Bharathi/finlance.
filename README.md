@@ -17,4 +17,4 @@ Payment gateways, wallets, banks, and merchants process thousands of transaction
 1. **Server:** `cd server && npm install && npm start` (runs on `http://localhost:3005` using `local_db.json`).
 2. **Client:** `cd client && npm install && npm run dev` (runs on `http://localhost:5173`).
 
-See [FINLANCE_RD_DOC.md](./FINLANCE_RD_DOC.md) for the full architecture, stats, and pitch guide.
+See [FinLance_RD_Report.pdf](./FinLance_RD_Report.pdf) for the full technical architecture, industry statistics, and sample evaluation outputs.
