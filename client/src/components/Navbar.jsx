@@ -30,7 +30,7 @@ export default function Navbar() {
   const navLinkStyle = { fontSize: '10px', fontWeight: 700, letterSpacing: '1px' };
 
   return (
-    <nav className="nav">
+    <nav className="nav" aria-label="Main navigation">
       <div className="container">
         <div className="nav-content">
           <div className="nav-left">
@@ -50,6 +50,7 @@ export default function Navbar() {
             <button
               onClick={() => setIsDark(!isDark)}
               className="nav-mode-label"
+              aria-label="Toggle dark mode"
               style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '10px', fontWeight: 700, letterSpacing: '1px', cursor: 'pointer', padding: '10px', lineHeight: 1 }}
             >
               {isDark ? 'LANCE MODE: ON' : 'LANCE MODE: OFF'}
@@ -75,7 +76,7 @@ export default function Navbar() {
               </>
             )}
 
-            <button className="mobile-toggle" onClick={toggleMenu} style={{ background: 'none', border: 'none', color: 'var(--text)', padding: '10px', fontSize: '10px', fontWeight: 700, letterSpacing: '1px' }}>
+            <button className="mobile-toggle" onClick={toggleMenu} aria-label="Toggle navigation menu" aria-expanded={isOpen} style={{ background: 'none', border: 'none', color: 'var(--text)', padding: '10px', fontSize: '10px', fontWeight: 700, letterSpacing: '1px' }}>
               {isOpen ? 'CLOSE' : 'MENU'}
             </button>
           </div>

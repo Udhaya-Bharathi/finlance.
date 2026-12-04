@@ -2,7 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildTransactionGraph, detectCycle, detectPassThrough, detectSharedDeviceOrIp } = require('../graph');
 const { IsolationForest, extractFeatureVector } = require('../ml/isolationForest');
-const { routeDecision } = require('../fraud');
+const { routeDecision, computeRiskScore } = require('../fraud');
+const { signToken, verifyToken, requireAuth, requireRole } = require('../utils/authMiddleware');
 
 test('graph: detects circular laundering loop', () => {
     const txs = [
@@ -48,4 +49,45 @@ test('fraud: contiguous routing covers 95-100, 90-94, and <90', () => {
     assert.equal(routeDecision(92, 1.0), 'STANDARD_CLEARED');
     assert.equal(routeDecision(97, 2.0), 'STANDARD_CLEARED');
     assert.equal(routeDecision(85, 1.0), 'INVESTIGATOR_QUEUE');
+});
+
+test('auth: JWT signToken, verifyToken, requireAuth, and requireRole enforce RBAC', () => {
+    const token = signToken({ username: 'investigator_1', role: 'verifier', isMasterAdmin: false });
+    const req = { headers: { authorization: `Bearer ${token}` } };
+    let nextCalled = false;
+    verifyToken(req, {}, () => { nextCalled = true; });
+    assert.equal(nextCalled, true);
+    assert.equal(req.user.username, 'investigator_1');
+
+    let authNext = false;
+    requireAuth(req, {}, () => { authNext = true; });
+    assert.equal(authNext, true);
+
+    let roleStatus = 0;
+    requireRole(['issuer'])(req, { status: (s) => ({ json: () => { roleStatus = s; } }) }, () => {});
+    assert.equal(roleStatus, 403);
+});
+
+test('fraud: computeRiskScore flags ATO and amount anomaly end-to-end', async () => {
+    const mockDb = {
+        collection: (name) => ({
+            find: () => ({ limit: () => ({ toArray: async () => [] }) }),
+            findOne: async () => name === 'account_profiles'
+                ? { accountId: 'ACC-1', avgAmount: 1500, knownDevices: ['DEV-1'], knownIps: ['10.0.0.1'], trustOffset: 0 }
+                : null,
+        }),
+    };
+    const res = await computeRiskScore({
+        txId: 'TX-ATO',
+        fromAccount: 'ACC-1',
+        toAccount: 'MERCH-9',
+        amount: 45000,
+        channel: 'IMPS',
+        deviceId: 'DEV-NEW',
+        ipAddress: '172.16.1.1',
+        timestamp: '2026-12-05T02:00:00Z',
+    }, mockDb);
+    assert.ok(res.score < 90);
+    assert.ok(res.flags.some(f => f.type === 'ACCOUNT_TAKEOVER'));
+    assert.equal(res.route, 'INVESTIGATOR_QUEUE');
 });
