@@ -13,4 +13,5 @@ All updates, modifications, and commits pushed to `github.com/ksquareofficial/fi
 | 7 | 2026-12-05 | 00:10 IST | Fix `AdminDashboard.jsx` All Records view to display financial transaction fields instead of legacy fields. | Updated: `client/src/pages/AdminDashboard.jsx`, `changelog.md` | `92d84b3` |
 | 8 | 2026-12-05 | 00:44 IST | Add client unit tests (`offlineCache.test.mjs`) via `node --test`. | Added: `client/src/tests/offlineCache.test.mjs`. Updated: `client/package.json`, `client/vite.config.js`, `changelog.md` | `a22f054` |
 | 9 | 2026-12-05 | 00:46 IST | Show ANOMALIES link in `Navbar.jsx` for `master_admin`. | Updated: `client/src/components/Navbar.jsx`, `changelog.md` | `9260b76` |
-| 10 | 2026-12-05 | 00:48 IST | Improve `FraudGraph.jsx` node label contrast, spacing, and edge label overlap. | Updated: `client/src/components/FraudGraph.jsx`, `changelog.md` | `latest` |
+| 10 | 2026-12-05 | 00:48 IST | Improve `FraudGraph.jsx` node label contrast, spacing, and edge label overlap. | Updated: `client/src/components/FraudGraph.jsx`, `changelog.md` | `1c0c4fe` |
+| 11 | 2026-12-05 | 00:55 IST | Fix Fraud Rings crash in `VerifierDashboard.jsx` and add legend + transaction details panel to `FraudGraph.jsx`. | Updated: `client/src/pages/VerifierDashboard.jsx`, `client/src/components/FraudGraph.jsx`, `changelog.md` | `latest` |

@@ -581,11 +581,13 @@ export default function VerifierDashboard() {
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <p style={{ fontWeight: 800, fontSize: '0.95rem', margin: 0, color: 'var(--text)' }}>{cluster.patientName}</p>
+                      <p style={{ fontWeight: 800, fontSize: '0.95rem', margin: 0, color: 'var(--text)' }}>{cluster.accountId || cluster.patientName || 'Unknown Account'}</p>
                       <span style={{ fontSize: '0.6rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.08em', padding: '0.15rem 0.5rem', borderRadius: 99, background: rc.color, color: '#fff' }}>{cluster.riskLevel}</span>
-                      <span style={{ fontSize: '0.65rem', fontWeight: 700, color: 'var(--text-muted)', background: 'var(--surface)', padding: '0.15rem 0.5rem', borderRadius: 99, border: '1px solid var(--border)' }}>{cluster.flags.length} flag{cluster.flags.length !== 1 ? 's' : ''}</span>
+                      <span style={{ fontSize: '0.65rem', fontWeight: 700, color: 'var(--text-muted)', background: 'var(--surface)', padding: '0.15rem 0.5rem', borderRadius: 99, border: '1px solid var(--border)' }}>{(cluster.flags || []).length} flag{(cluster.flags || []).length !== 1 ? 's' : ''}</span>
                     </div>
-                    <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', margin: 0, marginTop: '0.15rem' }}>Reg #{cluster.registerNumber} · {cluster.totalRecords} records · {cluster.issuers.length} issuer{cluster.issuers.length !== 1 ? 's' : ''}: {cluster.issuers.join(', ')}</p>
+                    <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', margin: 0, marginTop: '0.15rem' }}>
+                      {cluster.totalRecords || 0} transactions · {(cluster.devices || cluster.issuers || []).length} device{(cluster.devices || cluster.issuers || []).length !== 1 ? 's' : ''}: {(cluster.devices || cluster.issuers || []).join(', ') || '-'}
+                    </p>
                   </div>
                   <ChevronDown size={16} color="var(--text-muted)" style={{ flexShrink: 0, transform: isExpanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
                 </button>
