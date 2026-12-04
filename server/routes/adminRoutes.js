@@ -168,25 +168,25 @@ router.put('/update-user', async (req, res) => {
     }
 });
 
-// Fetch all records
+// Fetch all transactions
 router.get('/records', async (req, res) => {
     try {
         const db = getDB();
-        const records = await db.collection('medical_records').find({}).sort({ createdAt: -1 }).toArray();
+        const records = await db.collection('transactions').find({}).sort({ createdAt: -1 }).toArray();
         res.json({ records });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
 });
 
-// Delete multiple records
+// Delete multiple transactions
 router.post('/records/delete', async (req, res) => {
     try {
         const { ids } = req.body;
         if (!ids || !Array.isArray(ids)) return res.status(400).json({ error: 'Array of ids required.' });
 
         const db = getDB();
-        await db.collection('medical_records').deleteMany({ _id: { $in: ids } });
+        await db.collection('transactions').deleteMany({ _id: { $in: ids } });
         res.json({ message: `${ids.length} record(s) deleted successfully.` });
     } catch (err) {
         res.status(500).json({ error: err.message });

@@ -16,7 +16,7 @@ router.get('/provider-risk', requireAdmin, async (req, res) => {
     try {
         const db = getDB();
         const [allRecords, verifiedActions] = await Promise.all([
-            db.collection('medical_records').find({}).toArray(),
+            db.collection('transactions').find({}).toArray(),
             db.collection('actions').find({ actionType: 'verified' }).limit(500).toArray(),
         ]);
         const preloaded = { allRecords, verifiedActions };
@@ -49,8 +49,8 @@ router.get('/provider-risk', requireAdmin, async (req, res) => {
 
             const allFlags = scoreResults.flatMap(r => r.flags);
             const criticalCount = allFlags.filter(f => f.severity === 'critical').length;
-            const highCount     = allFlags.filter(f => f.severity === 'high').length;
-            const mediumCount   = allFlags.filter(f => f.severity === 'medium').length;
+            const highCount = allFlags.filter(f => f.severity === 'high').length;
+            const mediumCount = allFlags.filter(f => f.severity === 'medium').length;
 
             const anomalousRecords = scoreResults.filter(r =>
                 r.flags.some(f => f.severity === 'critical' || f.severity === 'high')
@@ -92,29 +92,29 @@ router.get('/provider-risk', requireAdmin, async (req, res) => {
     }
 });
 
-// GET /api/analytics/ghost-procedures (Verifiers, Dual, and Admin)
-router.get('/ghost-procedures', requireRole(['verifier', 'dual']), async (req, res) => {
+// GET /api/analytics/fraud-rings (Verifiers, Dual, and Admin)
+router.get('/fraud-rings', requireRole(['verifier', 'dual']), async (req, res) => {
     try {
         const db = getDB();
-        const allRecords = await db.collection('medical_records').find({}).sort({}).limit(5000).toArray();
+        const allRecords = await db.collection('transactions').find({}).sort({}).limit(5000).toArray();
 
-        // Group by registerNumber
-        const byPatient = {};
+        // Group by source account
+        const byAccount = {};
         for (const r of allRecords) {
-            const key = r.registerNumber || '__unknown__';
-            if (!byPatient[key]) byPatient[key] = [];
-            byPatient[key].push(r);
+            const key = r.fromAccount || '__unknown__';
+            if (!byAccount[key]) byAccount[key] = [];
+            byAccount[key].push(r);
         }
 
         const flaggedClusters = [];
 
-        for (const [regNum, records] of Object.entries(byPatient)) {
+        for (const [accountId, records] of Object.entries(byAccount)) {
             if (records.length < 2) continue;
 
             const flags = [];
             const byDate = {};
             for (const r of records) {
-                const dateKey = (r.issueDate || '').split('T')[0];
+                const dateKey = (r.timestamp || r.createdAt || '').toString().split('T')[0];
                 if (!dateKey) continue;
                 if (!byDate[dateKey]) byDate[dateKey] = [];
                 byDate[dateKey].push(r);
@@ -123,82 +123,56 @@ router.get('/ghost-procedures', requireRole(['verifier', 'dual']), async (req, r
             for (const [date, dayRecords] of Object.entries(byDate)) {
                 if (dayRecords.length < 2) continue;
 
-                // Signal 1: Duplicate record type on same day
-                const typeCounts = {};
-                for (const r of dayRecords) {
-                    typeCounts[r.recordType] = (typeCounts[r.recordType] || 0) + 1;
-                }
-                for (const [type, count] of Object.entries(typeCounts)) {
-                    if (count >= 2) {
-                        flags.push({
-                            severity: 'critical',
-                            type: 'DUPLICATE_SAME_DAY',
-                            date,
-                            message: `${count}x "${type}" records on ${date} for the same patient. Statistically improbable.`,
-                        });
-                    }
-                }
-
-                // Signal 2: Multiple high-cost procedures in one day
-                const dayTotal = dayRecords.reduce((sum, r) => sum + (parseFloat(r.medCosts) || BILLING_BASELINES[r.recordType]?.avg || 0), 0);
-                if (dayTotal >= 50000 && dayRecords.length >= 2) {
+                // Signal 1: High-velocity burst on same day
+                if (dayRecords.length >= 4) {
                     flags.push({
-                        severity: 'high',
-                        type: 'HIGH_COST_CLUSTER',
+                        severity: 'critical',
+                        type: 'VELOCITY_BURST',
                         date,
-                        message: `Total billed cost on ${date}: Rs. ${dayTotal.toLocaleString('en-IN')} across ${dayRecords.length} procedures. Unusually high for a single day.`,
+                        message: `${dayRecords.length} transactions initiated by ${accountId} on ${date}. Potential smurfing or automated drain.`,
                     });
                 }
 
-                // Signal 3: Incompatible same-day combinations
-                const types = dayRecords.map(r => r.recordType);
-                if (types.includes('Discharge') && types.includes('Lab Report')) {
+                // Signal 2: High-value daily cluster
+                const dayTotal = dayRecords.reduce((sum, r) => sum + (parseFloat(r.amount) || BILLING_BASELINES[r.channel]?.avg || 0), 0);
+                if (dayTotal >= 100000 && dayRecords.length >= 2) {
                     flags.push({
                         severity: 'high',
-                        type: 'INCOMPATIBLE_COMBO',
+                        type: 'HIGH_VALUE_CLUSTER',
                         date,
-                        message: `Simultaneous "Discharge" and "Lab Report" on ${date}. Discharge concludes treatment; a same-day lab order is suspicious.`,
-                    });
-                }
-                if (types.includes('Discharge') && types.includes('Prescription')) {
-                    flags.push({
-                        severity: 'medium',
-                        type: 'INCOMPATIBLE_COMBO',
-                        date,
-                        message: `Simultaneous "Discharge" and new "Prescription" issued on ${date}. Post-discharge prescriptions should be dated after discharge.`,
+                        message: `Total outflow on ${date}: Rs. ${dayTotal.toLocaleString('en-IN')} across ${dayRecords.length} transfers.`,
                     });
                 }
             }
 
-            // Signal 4: Ghost billing network (3+ distinct issuers)
-            const issuers = [...new Set(records.map(r => r.issuerUsername).filter(Boolean))];
-            if (issuers.length >= 3) {
+            // Signal 3: Multi-device or multi-gateway fan-out
+            const devices = [...new Set(records.map(r => r.deviceId).filter(Boolean))];
+            if (devices.length >= 3) {
                 flags.push({
                     severity: 'critical',
-                    type: 'MULTI_ISSUER_PATIENT',
+                    type: 'MULTI_DEVICE_RING',
                     date: null,
-                    message: `Patient ${regNum} has records from ${issuers.length} distinct issuers (${issuers.join(', ')}). Coordinated ghost billing network pattern.`,
+                    message: `Account ${accountId} transacted across ${devices.length} distinct devices (${devices.join(', ')}).`,
                 });
             }
 
             if (flags.length > 0) {
-                const patientName = records[0]?.patientName || regNum;
                 const criticalCount = flags.filter(f => f.severity === 'critical').length;
                 const riskLevel = criticalCount >= 2 ? 'CRITICAL' : criticalCount >= 1 ? 'HIGH' : 'MEDIUM';
                 flaggedClusters.push({
-                    registerNumber: regNum,
-                    patientName,
+                    accountId,
                     totalRecords: records.length,
-                    issuers,
+                    devices,
                     flags,
                     riskLevel,
                     records: records.map(r => ({
-                        recordType: r.recordType,
-                        issueDate: r.issueDate,
+                        txId: r.txId,
+                        channel: r.channel,
+                        toAccount: r.toAccount,
+                        amount: r.amount,
+                        deviceId: r.deviceId,
+                        timestamp: r.timestamp,
                         issuerUsername: r.issuerUsername,
-                        doctorName: r.doctorName,
-                        diagnosis: r.diagnosis,
-                        medCosts: r.medCosts,
                     })),
                 });
             }
@@ -207,10 +181,10 @@ router.get('/ghost-procedures', requireRole(['verifier', 'dual']), async (req, r
         const severityOrder = { CRITICAL: 0, HIGH: 1, MEDIUM: 2 };
         flaggedClusters.sort((a, b) => severityOrder[a.riskLevel] - severityOrder[b.riskLevel]);
 
-        res.json({ clusters: flaggedClusters, scanned: Object.keys(byPatient).length, generatedAt: new Date().toISOString() });
+        res.json({ clusters: flaggedClusters, scanned: Object.keys(byAccount).length, generatedAt: new Date().toISOString() });
     } catch (err) {
-        console.error('[Analytics] ghost-procedures error:', err);
-        res.status(500).json({ error: 'Ghost procedure analysis failed.' });
+        console.error('[Analytics] fraud-rings error:', err);
+        res.status(500).json({ error: 'Fraud ring analysis failed.' });
     }
 });
 
@@ -219,7 +193,7 @@ router.get('/express-approval', requireRole(['verifier', 'dual']), async (req, r
     try {
         const db = getDB();
         const [allRecords, verifiedActions] = await Promise.all([
-            db.collection('medical_records').find({}).sort({ createdAt: -1 }).limit(5000).toArray(),
+            db.collection('transactions').find({}).sort({ createdAt: -1 }).limit(5000).toArray(),
             db.collection('actions').find({ actionType: 'verified' }).limit(500).toArray(),
         ]);
         const preloaded = { allRecords, verifiedActions };
@@ -232,41 +206,41 @@ router.get('/express-approval', requireRole(['verifier', 'dual']), async (req, r
             const { score, flags } = await computeRiskScore(record, db, preloaded);
             if (score < 95) continue;
 
-            const medCosts = parseFloat(record.medCosts);
-            const baseline = BILLING_BASELINES[record.recordType]?.avg;
+            const amount = parseFloat(record.amount);
+            const baseline = BILLING_BASELINES[record.channel]?.avg;
             let billingRatio = null;
-            if (baseline && !isNaN(medCosts) && medCosts > 0) {
-                billingRatio = parseFloat((medCosts / baseline).toFixed(2));
+            if (baseline && !isNaN(amount) && amount > 0) {
+                billingRatio = parseFloat((amount / baseline).toFixed(2));
                 if (billingRatio > 1.5) continue;
             }
 
             const approvalTier = score === 100 ? 'PLATINUM' : score >= 97 ? 'GOLD' : 'FAST';
             const reasons = [];
             if (flags.length === 0) {
-                reasons.push('No fraud signals detected. Perfect cryptographic provenance.');
+                reasons.push('No fraud signals detected. Clean behavioral and graph profile.');
             } else {
                 reasons.push(`Only low-severity signal${flags.length > 1 ? 's' : ''} detected. No critical flags.`);
             }
             if (billingRatio !== null) {
-                reasons.push(`Billing of Rs. ${medCosts.toLocaleString('en-IN')} is ${billingRatio}x the typical baseline. Within expected range.`);
+                reasons.push(`Amount of Rs. ${amount.toLocaleString('en-IN')} is ${billingRatio}x the typical ${record.channel} baseline.`);
             } else {
-                reasons.push('No anomalous billing found. Record qualifies by integrity score.');
+                reasons.push('Within expected behavioral range. Qualifies by integrity score.');
             }
             if (record.issuerProfile?.institution) {
-                reasons.push(`Issued by registered institution: ${record.issuerProfile.institution}.`);
+                reasons.push(`Submitted by registered institution: ${record.issuerProfile.institution}.`);
             }
 
             approved.push({
                 _id: record._id,
-                patientName: record.patientName,
-                registerNumber: record.registerNumber,
-                recordType: record.recordType,
-                issueDate: record.issueDate,
+                txId: record.txId,
+                fromAccount: record.fromAccount,
+                toAccount: record.toAccount,
+                channel: record.channel,
+                amount: record.amount,
+                timestamp: record.timestamp,
                 issuerUsername: record.issuerUsername,
                 issuerInstitution: record.issuerProfile?.institution || record.issuerProfile?.fullName || record.issuerUsername,
-                diagnosis: record.diagnosis,
-                medCosts: record.medCosts,
-                dataHash: record.dataHash || record.fileHash,
+                dataHash: record.txHash || record.dataHash || record.fileHash,
                 integrityScore: score,
                 approvalTier,
                 billingRatio,

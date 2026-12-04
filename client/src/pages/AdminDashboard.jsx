@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Shield, Plus, Check, X, Trash2, Users, ChevronDown, Pencil, Save, BarChart2, AlertTriangle, FileText, Settings, Ghost, Calendar, ChevronsUp, Zap, CheckCircle2, Copy } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import API_BASE from '../config';

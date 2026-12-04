@@ -19,7 +19,7 @@ const SCORE_STYLE = (score) => {
 
 const ACTION_CONFIG = {
   accepted: { color: '#22c55e', bg: 'rgba(34,197,94,0.08)', border: 'rgba(34,197,94,0.3)', label: 'Accept Claim' },
-  flagged:  { color: '#f59e0b', bg: 'rgba(245,158,11,0.08)', border: 'rgba(245,158,11,0.3)', label: 'Flag for Review' },
+  flagged: { color: '#f59e0b', bg: 'rgba(245,158,11,0.08)', border: 'rgba(245,158,11,0.3)', label: 'Flag for Review' },
   rejected: { color: '#ef4444', bg: 'rgba(239,68,68,0.08)', border: 'rgba(239,68,68,0.3)', label: 'Reject Claim' },
 };
 
@@ -70,7 +70,7 @@ export default function VerifierDashboard() {
   const [expandedExpress, setExpandedExpress] = useState(null);
   const [copiedHash, setCopiedHash] = useState(null);
 
-  
+
   const fetchGhost = useCallback(async () => {
     setGhostLoading(true);
     try {
@@ -83,7 +83,7 @@ export default function VerifierDashboard() {
     finally { setGhostLoading(false); }
   }, [getAuthHeaders]);
 
-  
+
   const fetchExpress = useCallback(async () => {
     setExpressLoading(true);
     try {
@@ -96,7 +96,7 @@ export default function VerifierDashboard() {
     finally { setExpressLoading(false); }
   }, [getAuthHeaders]);
 
-  
+
   const copyHash = (hash, id) => {
     navigator.clipboard.writeText(hash).then(() => {
       setCopiedHash(id);
@@ -104,7 +104,7 @@ export default function VerifierDashboard() {
     });
   };
 
-  
+
   const [filter, setFilter] = useState('all');
   const [activeTab, setActiveTab] = useState('queue');
 
@@ -206,12 +206,12 @@ export default function VerifierDashboard() {
 
   const filtered = filter === 'all' ? queue
     : filter === 'critical' ? queue.filter(r => r.integrityScore < 55)
-    : filter === 'high'     ? queue.filter(r => r.integrityScore >= 55 && r.integrityScore < 75)
-    : queue.filter(r => r.integrityScore >= 75);
+      : filter === 'high' ? queue.filter(r => r.integrityScore >= 55 && r.integrityScore < 75)
+        : queue.filter(r => r.integrityScore >= 75);
 
   const critCount = queue.filter(r => r.integrityScore < 55).length;
   const highCount = queue.filter(r => r.integrityScore >= 55 && r.integrityScore < 75).length;
-  const modCount  = queue.filter(r => r.integrityScore >= 75).length;
+  const modCount = queue.filter(r => r.integrityScore >= 75).length;
 
   return (
     <div style={{ maxWidth: 1100, margin: '0 auto', padding: '2rem 1.5rem' }}>
@@ -269,231 +269,231 @@ export default function VerifierDashboard() {
       {activeTab === 'queue' && (
         <div>
           {/* Summary stats */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '0.75rem', marginBottom: '1.5rem' }}>
-        {[
-          { label: 'In Queue', value: queue.length, color: 'var(--primary)' },
-          { label: 'Critical', value: critCount, color: '#ef4444' },
-          { label: 'High Risk', value: highCount, color: '#f97316' },
-          { label: 'Moderate', value: modCount, color: '#f59e0b' },
-        ].map(s => (
-          <div key={s.label} className="card" style={{ padding: '1rem', textAlign: 'center' }}>
-            <p style={{ fontSize: '0.58rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-muted)', margin: 0 }}>{s.label}</p>
-            <p style={{ fontSize: '1.7rem', fontWeight: 900, color: s.color, margin: 0, marginTop: '0.15rem' }}>{s.value}</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '0.75rem', marginBottom: '1.5rem' }}>
+            {[
+              { label: 'In Queue', value: queue.length, color: 'var(--primary)' },
+              { label: 'Critical', value: critCount, color: '#ef4444' },
+              { label: 'High Risk', value: highCount, color: '#f97316' },
+              { label: 'Moderate', value: modCount, color: '#f59e0b' },
+            ].map(s => (
+              <div key={s.label} className="card" style={{ padding: '1rem', textAlign: 'center' }}>
+                <p style={{ fontSize: '0.58rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-muted)', margin: 0 }}>{s.label}</p>
+                <p style={{ fontSize: '1.7rem', fontWeight: 900, color: s.color, margin: 0, marginTop: '0.15rem' }}>{s.value}</p>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
 
-      {/* Filter tabs */}
-      <div style={{ display: 'flex', gap: '0.25rem', borderBottom: '1px solid var(--border)', marginBottom: '1.25rem' }}>
-        {[
-          { id: 'all', label: `All (${queue.length})` },
-          { id: 'critical', label: `Critical (${critCount})` },
-          { id: 'high', label: `High Risk (${highCount})` },
-          { id: 'moderate', label: `Moderate (${modCount})` },
-        ].map(tab => (
-          <button key={tab.id} onClick={() => { setFilter(tab.id); setSelected(null); }}
-            style={{
-              padding: '0.5rem 0.9rem', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.04em',
-              textTransform: 'uppercase', background: 'none', border: 'none', cursor: 'pointer',
-              borderBottom: filter === tab.id ? '2px solid var(--primary)' : '2px solid transparent',
-              color: filter === tab.id ? 'var(--primary)' : 'var(--text-muted)',
-              marginBottom: '-1px', transition: 'color 0.15s',
-            }}>
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Main split layout */}
-      <div style={{ display: 'grid', gridTemplateColumns: selected ? '340px 1fr' : '1fr', gap: '1.25rem', alignItems: 'start' }}>
-
-        {/* LEFT: Queue list */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-          {loading && (
-            <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-              Scoring records...
-            </div>
-          )}
-
-          {!loading && queueError && (
-            <div style={{ padding: '1rem 1.25rem', borderRadius: 8, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', color: '#ef4444', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.5rem' }}>
-              Error loading queue: {queueError}
-            </div>
-          )}
-
-          {!loading && !queueError && filtered.length === 0 && (
-            <div style={{ padding: '3rem', textAlign: 'center', border: '2px dashed var(--border)', borderRadius: 10 }}>
-              <ShieldAlert size={28} color="var(--text-muted)" style={{ marginBottom: '0.75rem' }} />
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No records in this risk category.</p>
-            </div>
-          )}
-
-          {!loading && filtered.map((rec) => {
-            const s = SCORE_STYLE(rec.integrityScore);
-            const isActive = selected && String(selected._id) === String(rec._id);
-            return (
-              <button
-                key={String(rec._id)}
-                onClick={() => selectRecord(rec)}
+          {/* Filter tabs */}
+          <div style={{ display: 'flex', gap: '0.25rem', borderBottom: '1px solid var(--border)', marginBottom: '1.25rem' }}>
+            {[
+              { id: 'all', label: `All (${queue.length})` },
+              { id: 'critical', label: `Critical (${critCount})` },
+              { id: 'high', label: `High Risk (${highCount})` },
+              { id: 'moderate', label: `Moderate (${modCount})` },
+            ].map(tab => (
+              <button key={tab.id} onClick={() => { setFilter(tab.id); setSelected(null); }}
                 style={{
-                  width: '100%', textAlign: 'left', background: isActive ? 'rgba(37,99,235,0.06)' : 'var(--surface)',
-                  border: `1px solid ${isActive ? 'rgba(37,99,235,0.3)' : 'var(--border)'}`,
-                  borderRadius: 8, padding: '0.875rem 1rem', cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', gap: '0.75rem', transition: 'border-color 0.15s',
-                }}
-              >
-                <ScoreBadge score={rec.integrityScore} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                    <p style={{ fontWeight: 700, fontSize: '0.88rem', margin: 0, color: 'var(--text)' }}>{rec.patientName}</p>
-                    <span style={{ fontSize: '0.55rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.06em', padding: '0.1rem 0.4rem', borderRadius: 99, background: s.bg, color: s.color, border: `1px solid ${s.border}` }}>
-                      {s.label}
-                    </span>
-                  </div>
-                  <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', margin: 0, marginTop: '0.15rem' }}>
-                    {rec.recordType} - {rec.issuerInstitution}
-                  </p>
-                  <p style={{ fontSize: '0.65rem', color: 'var(--text-muted)', margin: 0, marginTop: '0.1rem' }}>
-                    {rec.flags.length} flag{rec.flags.length !== 1 ? 's' : ''} detected
-                  </p>
-                </div>
-                <ChevronRight size={14} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+                  padding: '0.5rem 0.9rem', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.04em',
+                  textTransform: 'uppercase', background: 'none', border: 'none', cursor: 'pointer',
+                  borderBottom: filter === tab.id ? '2px solid var(--primary)' : '2px solid transparent',
+                  color: filter === tab.id ? 'var(--primary)' : 'var(--text-muted)',
+                  marginBottom: '-1px', transition: 'color 0.15s',
+                }}>
+                {tab.label}
               </button>
-            );
-          })}
-        </div>
+            ))}
+          </div>
 
-        {/* RIGHT: Detail + Action pane */}
-        {selected && (() => {
-          const s = SCORE_STYLE(selected.integrityScore);
-          return (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          {/* Main split layout */}
+          <div style={{ display: 'grid', gridTemplateColumns: selected ? '340px 1fr' : '1fr', gap: '1.25rem', alignItems: 'start' }}>
 
-              {/* Record header card */}
-              <div className="card" style={{ padding: '1.5rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.25rem' }}>
-                  <div style={{ width: 56, height: 56, borderRadius: 10, background: s.bg, border: `1px solid ${s.border}`, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <span style={{ fontSize: '1.2rem', fontWeight: 900, color: s.color, lineHeight: 1 }}>{selected.integrityScore}</span>
-                    <span style={{ fontSize: '0.48rem', fontWeight: 800, color: s.color, textTransform: 'uppercase', letterSpacing: '0.04em' }}>score</span>
-                  </div>
-                  <div>
-                    <p style={{ fontWeight: 900, fontSize: '1.05rem', margin: 0 }}>{selected.patientName}</p>
-                    <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: 0, marginTop: '0.15rem' }}>
-                      {selected.grade}-grade - {s.label} - {selected.flags.length} fraud signal{selected.flags.length !== 1 ? 's' : ''}
-                    </p>
-                  </div>
+            {/* LEFT: Queue list */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              {loading && (
+                <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                  Scoring records...
                 </div>
+              )}
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.85rem 1.5rem' }}>
-                  <DetailRow label="Register Number" value={selected.registerNumber} />
-                  <DetailRow label="Date of Birth" value={selected.dob} />
-                  <DetailRow label="Gender" value={selected.gender} />
-                  <DetailRow label="Blood Group" value={selected.bloodGroup} />
-                  <DetailRow label="Record Type" value={selected.recordType} />
-                  <DetailRow label="Consulting Doctor" value={selected.doctorName} />
-                  <DetailRow label="Issue Date" value={selected.issueDate} />
-                  <DetailRow label="Issuer" value={selected.issuerInstitution} />
-                  {selected.medCosts && (
-                    <DetailRow label="Medical Costs" value={`Rs. ${Number(selected.medCosts).toLocaleString('en-IN')}`} />
-                  )}
-                  {selected.diagnosis && (
-                    <div style={{ gridColumn: '1 / -1' }}>
-                      <DetailRow label="Diagnosis" value={selected.diagnosis} />
+              {!loading && queueError && (
+                <div style={{ padding: '1rem 1.25rem', borderRadius: 8, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', color: '#ef4444', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.5rem' }}>
+                  Error loading queue: {queueError}
+                </div>
+              )}
+
+              {!loading && !queueError && filtered.length === 0 && (
+                <div style={{ padding: '3rem', textAlign: 'center', border: '2px dashed var(--border)', borderRadius: 10 }}>
+                  <ShieldAlert size={28} color="var(--text-muted)" style={{ marginBottom: '0.75rem' }} />
+                  <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No records in this risk category.</p>
+                </div>
+              )}
+
+              {!loading && filtered.map((rec) => {
+                const s = SCORE_STYLE(rec.integrityScore);
+                const isActive = selected && String(selected._id) === String(rec._id);
+                return (
+                  <button
+                    key={String(rec._id)}
+                    onClick={() => selectRecord(rec)}
+                    style={{
+                      width: '100%', textAlign: 'left', background: isActive ? 'rgba(37,99,235,0.06)' : 'var(--surface)',
+                      border: `1px solid ${isActive ? 'rgba(37,99,235,0.3)' : 'var(--border)'}`,
+                      borderRadius: 8, padding: '0.875rem 1rem', cursor: 'pointer',
+                      display: 'flex', alignItems: 'center', gap: '0.75rem', transition: 'border-color 0.15s',
+                    }}
+                  >
+                    <ScoreBadge score={rec.integrityScore} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                        <p style={{ fontWeight: 700, fontSize: '0.88rem', margin: 0, color: 'var(--text)' }}>{rec.patientName}</p>
+                        <span style={{ fontSize: '0.55rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.06em', padding: '0.1rem 0.4rem', borderRadius: 99, background: s.bg, color: s.color, border: `1px solid ${s.border}` }}>
+                          {s.label}
+                        </span>
+                      </div>
+                      <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', margin: 0, marginTop: '0.15rem' }}>
+                        {rec.recordType} - {rec.issuerInstitution}
+                      </p>
+                      <p style={{ fontSize: '0.65rem', color: 'var(--text-muted)', margin: 0, marginTop: '0.1rem' }}>
+                        {rec.flags.length} flag{rec.flags.length !== 1 ? 's' : ''} detected
+                      </p>
                     </div>
-                  )}
-                  {selected.dataHash && (
-                    <div style={{ gridColumn: '1 / -1' }}>
-                      <p style={{ fontSize: '0.6rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)', margin: 0 }}>Record Hash</p>
-                      <p style={{ fontSize: '0.7rem', fontFamily: 'monospace', color: 'var(--primary)', margin: 0, marginTop: '0.15rem', wordBreak: 'break-all' }}>{selected.dataHash}</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Fraud Intelligence Panel - reused as-is */}
-              <FraudPanel fraud={{ score: selected.integrityScore, grade: selected.grade, flags: selected.flags }} />
-
-              {/* Action panel */}
-              <div className="card" style={{ padding: '1.5rem' }}>
-                <p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-muted)', marginBottom: '1rem' }}>Agent Decision</p>
-
-                {/* Action buttons */}
-                <div style={{ display: 'flex', gap: '0.6rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
-                  {Object.entries(ACTION_CONFIG).map(([key, cfg]) => {
-                    const icons = {
-                      accepted: <Check size={14} />,
-                      flagged:  <Flag size={14} />,
-                      rejected: <X size={14} />,
-                    };
-                    return (
-                      <button
-                        key={key}
-                        onClick={() => setAction(key)}
-                        style={{
-                          flex: 1, minWidth: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem',
-                          padding: '0.65rem 0.75rem', borderRadius: 7, fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer',
-                          border: `1px solid ${action === key ? cfg.color : 'var(--border)'}`,
-                          background: action === key ? cfg.bg : 'transparent',
-                          color: action === key ? cfg.color : 'var(--text-muted)',
-                          transition: 'all 0.15s',
-                        }}
-                      >
-                        {icons[key]} {cfg.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Reason textarea - shown for all; required for flag/reject */}
-                {action && (
-                  <div style={{ marginBottom: '1rem' }}>
-                    <label style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)', display: 'block', marginBottom: '0.4rem' }}>
-                      {action === 'accepted' ? 'Notes (optional)' : 'Reason (required)'}
-                    </label>
-                    <textarea
-                      value={reason}
-                      onChange={e => setReason(e.target.value)}
-                      placeholder={
-                        action === 'accepted' ? 'Add notes for record-keeping...'
-                        : action === 'flagged' ? 'Describe what documentation is needed...'
-                        : 'Explain the basis for rejection...'
-                      }
-                      rows={3}
-                      style={{
-                        width: '100%', resize: 'vertical', padding: '0.65rem 0.875rem',
-                        borderRadius: 7, border: '1px solid var(--border)', background: 'var(--bg)',
-                        color: 'var(--text)', fontSize: '0.85rem', fontFamily: 'inherit', boxSizing: 'border-box',
-                      }}
-                    />
-                  </div>
-                )}
-
-                {/* Status message */}
-                {submitMsg.text && (
-                  <div style={{
-                    padding: '0.65rem 0.875rem', borderRadius: 6, marginBottom: '1rem', fontSize: '0.82rem', fontWeight: 600,
-                    background: submitMsg.type === 'error' ? 'rgba(239,68,68,0.08)' : 'rgba(34,197,94,0.08)',
-                    border: `1px solid ${submitMsg.type === 'error' ? 'rgba(239,68,68,0.3)' : 'rgba(34,197,94,0.3)'}`,
-                    color: submitMsg.type === 'error' ? '#ef4444' : '#22c55e',
-                  }}>
-                    {submitMsg.text}
-                  </div>
-                )}
-
-                <button
-                  className="btn"
-                  style={{ width: '100%', opacity: (!action || submitting) ? 0.5 : 1 }}
-                  disabled={!action || submitting}
-                  onClick={submitDecision}
-                >
-                  {submitting ? 'Submitting...' : action ? `Confirm - ${ACTION_CONFIG[action].label}` : 'Select an action above'}
-                </button>
-              </div>
-
+                    <ChevronRight size={14} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+                  </button>
+                );
+              })}
             </div>
-          );
-        })()}
-      </div>
+
+            {/* RIGHT: Detail + Action pane */}
+            {selected && (() => {
+              const s = SCORE_STYLE(selected.integrityScore);
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+
+                  {/* Record header card */}
+                  <div className="card" style={{ padding: '1.5rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.25rem' }}>
+                      <div style={{ width: 56, height: 56, borderRadius: 10, background: s.bg, border: `1px solid ${s.border}`, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                        <span style={{ fontSize: '1.2rem', fontWeight: 900, color: s.color, lineHeight: 1 }}>{selected.integrityScore}</span>
+                        <span style={{ fontSize: '0.48rem', fontWeight: 800, color: s.color, textTransform: 'uppercase', letterSpacing: '0.04em' }}>score</span>
+                      </div>
+                      <div>
+                        <p style={{ fontWeight: 900, fontSize: '1.05rem', margin: 0 }}>{selected.patientName}</p>
+                        <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: 0, marginTop: '0.15rem' }}>
+                          {selected.grade}-grade - {s.label} - {selected.flags.length} fraud signal{selected.flags.length !== 1 ? 's' : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.85rem 1.5rem' }}>
+                      <DetailRow label="Register Number" value={selected.registerNumber} />
+                      <DetailRow label="Date of Birth" value={selected.dob} />
+                      <DetailRow label="Gender" value={selected.gender} />
+                      <DetailRow label="Blood Group" value={selected.bloodGroup} />
+                      <DetailRow label="Record Type" value={selected.recordType} />
+                      <DetailRow label="Consulting Doctor" value={selected.doctorName} />
+                      <DetailRow label="Issue Date" value={selected.issueDate} />
+                      <DetailRow label="Issuer" value={selected.issuerInstitution} />
+                      {selected.medCosts && (
+                        <DetailRow label="Medical Costs" value={`Rs. ${Number(selected.medCosts).toLocaleString('en-IN')}`} />
+                      )}
+                      {selected.diagnosis && (
+                        <div style={{ gridColumn: '1 / -1' }}>
+                          <DetailRow label="Diagnosis" value={selected.diagnosis} />
+                        </div>
+                      )}
+                      {selected.dataHash && (
+                        <div style={{ gridColumn: '1 / -1' }}>
+                          <p style={{ fontSize: '0.6rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)', margin: 0 }}>Record Hash</p>
+                          <p style={{ fontSize: '0.7rem', fontFamily: 'monospace', color: 'var(--primary)', margin: 0, marginTop: '0.15rem', wordBreak: 'break-all' }}>{selected.dataHash}</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Fraud Intelligence Panel - reused as-is */}
+                  <FraudPanel fraud={{ score: selected.integrityScore, grade: selected.grade, flags: selected.flags }} />
+
+                  {/* Action panel */}
+                  <div className="card" style={{ padding: '1.5rem' }}>
+                    <p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-muted)', marginBottom: '1rem' }}>Agent Decision</p>
+
+                    {/* Action buttons */}
+                    <div style={{ display: 'flex', gap: '0.6rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
+                      {Object.entries(ACTION_CONFIG).map(([key, cfg]) => {
+                        const icons = {
+                          accepted: <Check size={14} />,
+                          flagged: <Flag size={14} />,
+                          rejected: <X size={14} />,
+                        };
+                        return (
+                          <button
+                            key={key}
+                            onClick={() => setAction(key)}
+                            style={{
+                              flex: 1, minWidth: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem',
+                              padding: '0.65rem 0.75rem', borderRadius: 7, fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer',
+                              border: `1px solid ${action === key ? cfg.color : 'var(--border)'}`,
+                              background: action === key ? cfg.bg : 'transparent',
+                              color: action === key ? cfg.color : 'var(--text-muted)',
+                              transition: 'all 0.15s',
+                            }}
+                          >
+                            {icons[key]} {cfg.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Reason textarea - shown for all; required for flag/reject */}
+                    {action && (
+                      <div style={{ marginBottom: '1rem' }}>
+                        <label style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)', display: 'block', marginBottom: '0.4rem' }}>
+                          {action === 'accepted' ? 'Notes (optional)' : 'Reason (required)'}
+                        </label>
+                        <textarea
+                          value={reason}
+                          onChange={e => setReason(e.target.value)}
+                          placeholder={
+                            action === 'accepted' ? 'Add notes for record-keeping...'
+                              : action === 'flagged' ? 'Describe what documentation is needed...'
+                                : 'Explain the basis for rejection...'
+                          }
+                          rows={3}
+                          style={{
+                            width: '100%', resize: 'vertical', padding: '0.65rem 0.875rem',
+                            borderRadius: 7, border: '1px solid var(--border)', background: 'var(--bg)',
+                            color: 'var(--text)', fontSize: '0.85rem', fontFamily: 'inherit', boxSizing: 'border-box',
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    {/* Status message */}
+                    {submitMsg.text && (
+                      <div style={{
+                        padding: '0.65rem 0.875rem', borderRadius: 6, marginBottom: '1rem', fontSize: '0.82rem', fontWeight: 600,
+                        background: submitMsg.type === 'error' ? 'rgba(239,68,68,0.08)' : 'rgba(34,197,94,0.08)',
+                        border: `1px solid ${submitMsg.type === 'error' ? 'rgba(239,68,68,0.3)' : 'rgba(34,197,94,0.3)'}`,
+                        color: submitMsg.type === 'error' ? '#ef4444' : '#22c55e',
+                      }}>
+                        {submitMsg.text}
+                      </div>
+                    )}
+
+                    <button
+                      className="btn"
+                      style={{ width: '100%', opacity: (!action || submitting) ? 0.5 : 1 }}
+                      disabled={!action || submitting}
+                      onClick={submitDecision}
+                    >
+                      {submitting ? 'Submitting...' : action ? `Confirm - ${ACTION_CONFIG[action].label}` : 'Select an action above'}
+                    </button>
+                  </div>
+
+                </div>
+              );
+            })()}
+          </div>
         </div>
       )}
 
@@ -672,8 +672,8 @@ export default function VerifierDashboard() {
           {!expressLoading && expressData?.approved?.map((rec, i) => {
             const tierStyles = {
               PLATINUM: { bg: 'rgba(168,85,247,0.07)', border: 'rgba(168,85,247,0.3)', color: '#a855f7', label: 'Platinum', scoreBg: '#a855f7' },
-              GOLD:     { bg: 'rgba(245,158,11,0.07)', border: 'rgba(245,158,11,0.3)',  color: '#f59e0b', label: 'Gold',     scoreBg: '#f59e0b' },
-              FAST:     { bg: 'rgba(59,130,246,0.07)', border: 'rgba(59,130,246,0.3)',  color: '#3b82f6', label: 'Fast-Track', scoreBg: '#3b82f6' },
+              GOLD: { bg: 'rgba(245,158,11,0.07)', border: 'rgba(245,158,11,0.3)', color: '#f59e0b', label: 'Gold', scoreBg: '#f59e0b' },
+              FAST: { bg: 'rgba(59,130,246,0.07)', border: 'rgba(59,130,246,0.3)', color: '#3b82f6', label: 'Fast-Track', scoreBg: '#3b82f6' },
             };
             const ts = tierStyles[rec.approvalTier] || tierStyles.FAST;
             const isExpanded = expandedExpress === i;

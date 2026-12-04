@@ -14,12 +14,12 @@ router.get('/queue', async (req, res) => {
     try {
         const db = getDB();
         const [pendingRecords, allRecords, verifiedActions] = await Promise.all([
-            db.collection('medical_records')
+            db.collection('transactions')
                 .find({ $or: [{ approvalStatus: { $exists: false } }, { approvalStatus: 'pending' }] })
                 .sort({ createdAt: -1 })
                 .limit(500)
                 .toArray(),
-            db.collection('medical_records').find({}).limit(5000).toArray(),
+            db.collection('transactions').find({}).limit(5000).toArray(),
             db.collection('actions').find({ actionType: 'verified' }).limit(500).toArray(),
         ]);
         const preloaded = { allRecords, verifiedActions };
@@ -30,19 +30,19 @@ router.get('/queue', async (req, res) => {
             if (score >= 90) continue;
             queue.push({
                 _id: record._id,
-                patientName: record.patientName,
-                registerNumber: record.registerNumber,
-                recordType: record.recordType,
-                issueDate: record.issueDate,
+                txId: record.txId,
+                fromAccount: record.fromAccount,
+                toAccount: record.toAccount,
+                amount: record.amount,
+                channel: record.channel,
+                merchantCategory: record.merchantCategory,
+                deviceId: record.deviceId,
+                ipAddress: record.ipAddress,
+                geo: record.geo,
+                timestamp: record.timestamp,
                 issuerUsername: record.issuerUsername,
                 issuerInstitution: record.issuerProfile?.institution || record.issuerProfile?.fullName || record.issuerUsername,
-                diagnosis: record.diagnosis,
-                medCosts: record.medCosts,
-                dob: record.dob,
-                gender: record.gender,
-                bloodGroup: record.bloodGroup,
-                doctorName: record.doctorName,
-                dataHash: record.dataHash || record.fileHash,
+                dataHash: record.txHash || record.dataHash || record.fileHash,
                 mode: record.mode,
                 createdAt: record.createdAt,
                 integrityScore: score,
@@ -75,7 +75,7 @@ router.patch('/decision', async (req, res) => {
         try { filter = { _id: new ObjectId(recordId) }; } catch { filter = { _id: recordId }; }
 
         const verifiedBy = req.user.username;
-        const result = await db.collection('medical_records').updateOne(filter, {
+        const result = await db.collection('transactions').updateOne(filter, {
             $set: {
                 approvalStatus: action,
                 verifierNote: reason || '',

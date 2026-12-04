@@ -129,9 +129,9 @@ export default function Profile() {
             <p style={{ color: 'var(--text-muted)' }}>Establish your cryptographic presence on the network.</p>
           </header>
         )}
-        
+
         {profile && (
-           <div onClick={() => setIsEditing(false)} className="nav-link flex items-center gap-2 cursor-pointer" style={{ width: 'fit-content', textTransform: 'uppercase', letterSpacing: '1px', fontSize: '11px' }}>
+          <div onClick={() => setIsEditing(false)} className="nav-link flex items-center gap-2 cursor-pointer" style={{ width: 'fit-content', textTransform: 'uppercase', letterSpacing: '1px', fontSize: '11px' }}>
             <ArrowLeft size={14} /> Back to Profile
           </div>
         )}
@@ -144,7 +144,7 @@ export default function Profile() {
                 <label>Institution / Clinic Name</label>
                 <input
                   value={formData.institution}
-                  onChange={(e) => setFormData({...formData, institution: e.target.value})}
+                  onChange={(e) => setFormData({ ...formData, institution: e.target.value })}
                   placeholder="City General Hospital, Apollo Clinic..."
                 />
               </div>
@@ -152,31 +152,31 @@ export default function Profile() {
                 <label>Full Name</label>
                 <input
                   value={formData.fullName}
-                  onChange={(e) => setFormData({...formData, fullName: e.target.value})}
+                  onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                   placeholder="Dr. Jane Doe / City Hospital" required
                 />
               </div>
               <div>
                 <label>Username</label>
-                <input 
-                  value={formData.username} 
-                  onChange={(e) => setFormData({...formData, username: e.target.value})}
+                <input
+                  value={formData.username}
+                  onChange={(e) => setFormData({ ...formData, username: e.target.value })}
                   placeholder="jane_doe" required
                   disabled={!!profile}
                 />
               </div>
               <div>
                 <label>Email Address</label>
-                <input 
+                <input
                   type="email"
-                  value={formData.email} 
-                  onChange={(e) => setFormData({...formData, email: e.target.value})}
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   placeholder="jane@hospital.com" required
                 />
               </div>
               <div>
                 <label>Role</label>
-                <select value={formData.role} onChange={(e) => setFormData({...formData, role: e.target.value})}>
+                <select value={formData.role} onChange={(e) => setFormData({ ...formData, role: e.target.value })}>
                   <option value="issuer">Issuer (Provider)</option>
                   <option value="verifier">Verifier (Insurer)</option>
                   <option value="both">Dual-Role</option>
@@ -184,7 +184,7 @@ export default function Profile() {
               </div>
               <div>
                 <label>Account Type</label>
-                <select value={formData.type} onChange={(e) => setFormData({...formData, type: e.target.value})}>
+                <select value={formData.type} onChange={(e) => setFormData({ ...formData, type: e.target.value })}>
                   <option value="individual">Individual</option>
                   <option value="organization">Organization</option>
                 </select>
@@ -202,7 +202,7 @@ export default function Profile() {
       <Link to="/" className="nav-link flex items-center gap-2" style={{ width: 'fit-content', textTransform: 'uppercase', letterSpacing: '1px', fontSize: '11px' }}>
         <ArrowLeft size={14} /> Back to Dashboard
       </Link>
-      
+
       <div className="card flex items-start gap-8">
         <div style={{ position: 'relative', flexShrink: 0 }}>
           <div className="p-6 bg-primary/5 border border-primary/10 rounded-full text-primary">
@@ -234,7 +234,7 @@ export default function Profile() {
               <h3>Joined</h3>
               <p className="font-bold text-lg">{profile?.doj ? new Date(profile.doj).toLocaleDateString() : 'N/A'}</p>
             </div>
-            
+
             <div className="stat-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '140px', padding: '1.5rem' }}>
               <h3>Verified Status</h3>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -358,7 +358,7 @@ export default function Profile() {
             </header>
 
             <form onSubmit={verifyOtp} className="space-y-4">
-              <input 
+              <input
                 value={otp}
                 onChange={(e) => setOtp(e.target.value)}
                 placeholder="000000"
@@ -372,7 +372,7 @@ export default function Profile() {
                 {verifying ? 'Verifying...' : 'Confirm Code'}
               </button>
             </form>
-            
+
             <button onClick={() => setShowOtpModal(false)} className="text-[10px] uppercase font-black text-gray-400 w-full text-center hover:text-white transition-colors">
               Cancel
             </button>
