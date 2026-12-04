@@ -201,7 +201,7 @@ router.get('/express-approval', requireRole(['verifier', 'dual']), async (req, r
         const approved = [];
 
         for (const record of allRecords) {
-            if (record.approvalStatus && record.approvalStatus !== 'pending') continue;
+            if (record.approvalStatus === 'rejected' || record.approvalStatus === 'flagged') continue;
 
             const { score, flags } = await computeRiskScore(record, db, preloaded);
             if (score < 95) continue;

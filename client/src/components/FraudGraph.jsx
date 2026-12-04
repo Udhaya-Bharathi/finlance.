@@ -97,12 +97,13 @@ export default function FraudGraph({ nodes = [], edges = [] }) {
       layout: {
         name: 'cose',
         animate: false,
-        padding: 48,
-        nodeRepulsion: 120000,
-        idealEdgeLength: 140,
-        edgeElasticity: 80,
-        componentSpacing: 120,
-        numIter: 800,
+        padding: 56,
+        gravity: 0.05,
+        nodeRepulsion: 500000,
+        idealEdgeLength: 180,
+        edgeElasticity: 20,
+        componentSpacing: 160,
+        numIter: 1000,
       },
     });
 

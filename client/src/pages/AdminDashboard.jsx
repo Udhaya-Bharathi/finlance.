@@ -124,7 +124,7 @@ export default function AdminDashboard() {
   const fetchGhost = useCallback(async () => {
     setGhostLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/analytics/ghost-procedures`, {
+      const res = await fetch(`${API_BASE}/api/analytics/fraud-rings`, {
         headers: getAuthHeaders(),
       });
       const data = await res.json();

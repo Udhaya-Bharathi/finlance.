@@ -37,11 +37,11 @@ export default function Navbar() {
             <Link to="/" className="logo">FINLANCE</Link>
             <div className="nav-links desktop-links">
               <Link to="/" className="nav-link" style={{ ...navLinkStyle, color: location.pathname === '/' ? 'var(--primary)' : 'var(--text)' }}>HOME</Link>
-              <Link to="/create" className="nav-link" style={{ ...navLinkStyle, color: location.pathname === '/create' ? 'var(--primary)' : 'var(--text)' }}>ISSUE</Link>
-              <Link to="/bulk" className="nav-link" style={{ ...navLinkStyle, color: location.pathname === '/bulk' ? 'var(--primary)' : 'var(--text)' }}>BULK</Link>
-              <Link to="/verify" className="nav-link" style={{ ...navLinkStyle, color: location.pathname === '/verify' ? 'var(--primary)' : 'var(--text)' }}>VERIFY</Link>
+              <Link to="/ingest" className="nav-link" style={{ ...navLinkStyle, color: location.pathname === '/ingest' ? 'var(--primary)' : 'var(--text)' }}>INGEST</Link>
+              <Link to="/batch" className="nav-link" style={{ ...navLinkStyle, color: location.pathname === '/batch' ? 'var(--primary)' : 'var(--text)' }}>BATCH</Link>
+              <Link to="/audit" className="nav-link" style={{ ...navLinkStyle, color: location.pathname === '/audit' ? 'var(--primary)' : 'var(--text)' }}>AUDIT</Link>
               {user && (user.isMasterAdmin || ['verifier', 'dual'].includes(user.role)) && (
-                <Link to="/anomalies" className="nav-link" style={{ ...navLinkStyle, color: location.pathname === '/anomalies' ? 'var(--primary)' : 'var(--text)' }}>ANOMALIES</Link>
+                <Link to="/risk-queue" className="nav-link" style={{ ...navLinkStyle, color: location.pathname === '/risk-queue' ? 'var(--primary)' : 'var(--text)' }}>RISK QUEUE</Link>
               )}
             </div>
           </div>
@@ -90,11 +90,11 @@ export default function Navbar() {
           background: 'var(--bg)', padding: '3rem 1.5rem', gap: '2rem', zIndex: 2000,
         }}>
           <Link to="/" onClick={toggleMenu} className="nav-link" style={{ fontSize: '1.25rem', fontWeight: 700, color: location.pathname === '/' ? 'var(--primary)' : 'var(--text)' }}>HOME</Link>
-          <Link to="/create" onClick={toggleMenu} className="nav-link" style={{ fontSize: '1.25rem', fontWeight: 700, color: location.pathname === '/create' ? 'var(--primary)' : 'var(--text)' }}>ISSUE RECORD</Link>
-          <Link to="/bulk" onClick={toggleMenu} className="nav-link" style={{ fontSize: '1.25rem', fontWeight: 700, color: location.pathname === '/bulk' ? 'var(--primary)' : 'var(--text)' }}>BATCH PROCESSING</Link>
-          <Link to="/verify" onClick={toggleMenu} className="nav-link" style={{ fontSize: '1.25rem', fontWeight: 700, color: location.pathname === '/verify' ? 'var(--primary)' : 'var(--text)' }}>VERIFY RECORD</Link>
+          <Link to="/ingest" onClick={toggleMenu} className="nav-link" style={{ fontSize: '1.25rem', fontWeight: 700, color: location.pathname === '/ingest' ? 'var(--primary)' : 'var(--text)' }}>INGEST</Link>
+          <Link to="/batch" onClick={toggleMenu} className="nav-link" style={{ fontSize: '1.25rem', fontWeight: 700, color: location.pathname === '/batch' ? 'var(--primary)' : 'var(--text)' }}>BATCH</Link>
+          <Link to="/audit" onClick={toggleMenu} className="nav-link" style={{ fontSize: '1.25rem', fontWeight: 700, color: location.pathname === '/audit' ? 'var(--primary)' : 'var(--text)' }}>AUDIT</Link>
           {user && ['verifier', 'dual'].includes(user.role) && (
-            <Link to="/anomalies" onClick={toggleMenu} className="nav-link" style={{ fontSize: '1.25rem', fontWeight: 700, color: location.pathname === '/anomalies' ? 'var(--primary)' : 'var(--text)' }}>ANOMALIES MANAGER</Link>
+            <Link to="/risk-queue" onClick={toggleMenu} className="nav-link" style={{ fontSize: '1.25rem', fontWeight: 700, color: location.pathname === '/risk-queue' ? 'var(--primary)' : 'var(--text)' }}>RISK QUEUE</Link>
           )}
 
           {user ? (

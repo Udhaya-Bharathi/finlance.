@@ -103,7 +103,7 @@ function AppRoutes() {
                   <p className="card-text" style={{ marginTop: '0.75rem' }}>
                     Submit manual transactions or trigger live coordinated attack scenarios.
                   </p>
-                  <Link to="/create" className="btn" style={{ textDecoration: 'none', marginTop: '1.5rem', display: 'inline-flex' }}>Open Ingest</Link>
+                  <Link to="/ingest" className="btn" style={{ textDecoration: 'none', marginTop: '1.5rem', display: 'inline-flex' }}>Open Ingest</Link>
                 </div>
 
                 <div className="card">
@@ -111,7 +111,7 @@ function AppRoutes() {
                   <p className="card-text" style={{ marginTop: '0.75rem' }}>
                     Inspect any transaction ID or verify single and bulk Mint invoices against the graph.
                   </p>
-                  <Link to="/verify" className="btn" style={{ textDecoration: 'none', marginTop: '1.5rem', display: 'inline-flex' }}>Verify Now</Link>
+                  <Link to="/audit" className="btn" style={{ textDecoration: 'none', marginTop: '1.5rem', display: 'inline-flex' }}>Verify Now</Link>
                 </div>
 
                 <div className="card">
@@ -119,7 +119,7 @@ function AppRoutes() {
                   <p className="card-text" style={{ marginTop: '0.75rem' }}>
                     Import CSV transaction ledgers and score entire batches in one pass.
                   </p>
-                  <Link to="/bulk" className="btn" style={{ textDecoration: 'none', marginTop: '1.5rem', display: 'inline-flex' }}>Open Bulk Tool</Link>
+                  <Link to="/batch" className="btn" style={{ textDecoration: 'none', marginTop: '1.5rem', display: 'inline-flex' }}>Open Bulk Tool</Link>
                 </div>
               </div>
 
@@ -134,13 +134,19 @@ function AppRoutes() {
           {/* Protected */}
           <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
 
-          {/* Public */}
-          <Route path="/create" element={<CreateRecord />} />
-          <Route path="/verify" element={<VerificationPage />} />
-          <Route path="/verify/:hash" element={<VerificationPage />} />
-          <Route path="/bulk" element={<BulkUpload />} />
+          {/* Financial Domain Routes */}
+          <Route path="/ingest" element={<CreateRecord />} />
+          <Route path="/audit" element={<VerificationPage />} />
+          <Route path="/audit/:hash" element={<VerificationPage />} />
+          <Route path="/batch" element={<BulkUpload />} />
           <Route path="/admin" element={<AdminDashboard />} />
-          <Route path="/anomalies" element={<VerifierDashboard />} />
+          <Route path="/risk-queue" element={<VerifierDashboard />} />
+
+          {/* Redirects */}
+          <Route path="/create" element={<Navigate to="/ingest" replace />} />
+          <Route path="/verify" element={<Navigate to="/audit" replace />} />
+          <Route path="/bulk" element={<Navigate to="/batch" replace />} />
+          <Route path="/anomalies" element={<Navigate to="/risk-queue" replace />} />
         </Routes>
         </Suspense>
       </main>
