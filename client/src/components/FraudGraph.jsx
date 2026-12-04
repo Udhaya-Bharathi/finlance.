@@ -33,13 +33,17 @@ export default function FraudGraph({ nodes = [], edges = [] }) {
           style: {
             'background-color': '#2563eb',
             label: 'data(label)',
-            color: '#0f172a',
+            color: '#f8fafc',
+            'text-background-color': '#0f172a',
+            'text-background-opacity': 0.85,
+            'text-background-padding': '2px',
+            'text-background-shape': 'roundrectangle',
             'font-size': '10px',
             'font-weight': 'bold',
             'text-valign': 'bottom',
-            'text-margin-y': 4,
-            width: 26,
-            height: 26,
+            'text-margin-y': 6,
+            width: 28,
+            height: 28,
           },
         },
         {
@@ -53,22 +57,31 @@ export default function FraudGraph({ nodes = [], edges = [] }) {
         {
           selector: 'edge',
           style: {
-            width: 2,
-            'line-color': '#94a3b8',
-            'target-arrow-color': '#94a3b8',
+            width: 1.8,
+            'line-color': '#64748b',
+            'target-arrow-color': '#64748b',
             'target-arrow-shape': 'triangle',
             'curve-style': 'bezier',
-            label: 'data(label)',
-            'font-size': '8px',
-            color: '#64748b',
+            'control-point-step-size': 36,
           },
         },
         {
           selector: 'edge[risky = "yes"]',
-          style: { 'line-color': '#ef4444', 'target-arrow-color': '#ef4444', width: 2.5, color: '#ef4444' },
+          style: { 'line-color': '#ef4444', 'target-arrow-color': '#ef4444', width: 2.4 },
+        },
+        {
+          selector: 'edge:selected',
+          style: {
+            label: 'data(label)',
+            'font-size': '9px',
+            color: '#f8fafc',
+            'text-background-color': '#0f172a',
+            'text-background-opacity': 0.9,
+            'text-background-padding': '2px',
+          },
         },
       ],
-      layout: { name: 'cose', animate: false, padding: 24 },
+      layout: { name: 'cose', animate: false, padding: 36, nodeRepulsion: 12000, idealEdgeLength: 110 },
     });
 
     cy.on('tap', 'node', (evt) => {
