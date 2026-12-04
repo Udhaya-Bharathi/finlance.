@@ -40,7 +40,7 @@ export default function Navbar() {
               <Link to="/create" className="nav-link" style={{ ...navLinkStyle, color: location.pathname === '/create' ? 'var(--primary)' : 'var(--text)' }}>ISSUE</Link>
               <Link to="/bulk" className="nav-link" style={{ ...navLinkStyle, color: location.pathname === '/bulk' ? 'var(--primary)' : 'var(--text)' }}>BULK</Link>
               <Link to="/verify" className="nav-link" style={{ ...navLinkStyle, color: location.pathname === '/verify' ? 'var(--primary)' : 'var(--text)' }}>VERIFY</Link>
-              {user && ['verifier', 'dual'].includes(user.role) && (
+              {user && (user.isMasterAdmin || ['verifier', 'dual'].includes(user.role)) && (
                 <Link to="/anomalies" className="nav-link" style={{ ...navLinkStyle, color: location.pathname === '/anomalies' ? 'var(--primary)' : 'var(--text)' }}>ANOMALIES</Link>
               )}
             </div>
