@@ -1,0 +1,10 @@
+node_modules/
+.env
+*.log
+local_db.json
+client/dist/
+server/uploads/
+server/demo_pdfs/
+.DS_Store
+finlance_ai_instructions.md
+
