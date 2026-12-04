@@ -1,5 +1,5 @@
 /**
- * analyticsRoutes.js - MediLance Network Analytics & Fraud Intelligence
+ * analyticsRoutes.js - FinLance Network Analytics & Fraud Intelligence
  */
 
 const express = require('express');

@@ -125,7 +125,7 @@ export default function Profile() {
       <div className="max-w-xl mx-auto space-y-8">
         {!profile && (
           <header>
-            <h1>MediLance Identity</h1>
+            <h1>FinLance Identity</h1>
             <p style={{ color: 'var(--text-muted)' }}>Establish your cryptographic presence on the network.</p>
           </header>
         )}

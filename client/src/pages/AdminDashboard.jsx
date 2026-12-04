@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+﻿import { useState, useEffect, useCallback } from 'react';
 import { Shield, Plus, Check, X, Trash2, Users, ChevronDown, Pencil, Save, BarChart2, AlertTriangle, FileText, Settings, Ghost, Calendar, ChevronsUp, Zap, CheckCircle2, Copy } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import API_BASE from '../config';
@@ -64,7 +64,6 @@ export default function AdminDashboard() {
   const [editForm, setEditForm] = useState({});
   const [editStatus, setEditStatus] = useState('');
 
-  // ── Phase 3: Analytics & Records & Settings ──
   const [activeTab, setActiveTab] = useState('users'); // 'users' | 'analytics' | 'records' | 'settings'
   const [analytics, setAnalytics] = useState(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
@@ -73,7 +72,6 @@ export default function AdminDashboard() {
   const [ghostLoading, setGhostLoading] = useState(false);
   const [expandedCluster, setExpandedCluster] = useState(null);
 
-  // ── Phase 4.1: Express Approval ──
   const [expressData, setExpressData] = useState(null);
   const [expressLoading, setExpressLoading] = useState(false);
   const [expandedExpress, setExpandedExpress] = useState(null);
@@ -289,9 +287,9 @@ export default function AdminDashboard() {
             <div style={{ width: 48, height: 48, borderRadius: 12, background: 'rgba(37,99,235,0.1)', border: '1px solid rgba(37,99,235,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1rem' }}>
               <Shield size={22} color="var(--primary)" />
             </div>
-            <span style={{ fontSize: '0.65rem', fontWeight: 700, letterSpacing: '0.15em', color: 'var(--primary)', textTransform: 'uppercase' }}>MediLance Protocol</span>
+            <span style={{ fontSize: '0.65rem', fontWeight: 700, letterSpacing: '0.15em', color: 'var(--primary)', textTransform: 'uppercase' }}>FinLance Protocol</span>
             <h1 style={{ fontSize: '1.8rem', fontWeight: 900, letterSpacing: '-0.04em', marginTop: '0.4rem' }}>Master Admin Login</h1>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginTop: '0.4rem' }}>Institutional management portal. Contact the MediLance team to get access.</p>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginTop: '0.4rem' }}>Institutional management portal. Contact the FinLance team to get access.</p>
           </div>
           <div className="card" style={{ padding: '2rem' }}>
             <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -888,7 +886,7 @@ export default function AdminDashboard() {
                         <CheckCircle2 size={14} /> AUTO-APPROVED · Score {rec.integrityScore}/100
                       </div>
                       <div style={{ flex: 1, display: 'flex', alignItems: 'center' }}>
-                        <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', margin: 0 }}>This record has passed all MediLance integrity checks and qualifies for immediate payout processing.</p>
+                        <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', margin: 0 }}>This record has passed all FinLance integrity checks and qualifies for immediate processing.</p>
                       </div>
                     </div>
 

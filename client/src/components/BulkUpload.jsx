@@ -40,7 +40,7 @@ function downloadTemplate() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'medilance_bulk_template.csv';
+  a.download = 'finlance_bulk_template.csv';
   a.click();
   URL.revokeObjectURL(url);
 }

@@ -1,5 +1,5 @@
 /**
- * fraud.js - MediLance Fraud Intelligence Engine
+ * fraud.js - FinLance Fraud Intelligence Engine
  *
  * computeRiskScore(record, db) -> { score: 0-100, grade, flags }
  *

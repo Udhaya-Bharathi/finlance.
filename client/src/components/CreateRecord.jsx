@@ -105,7 +105,7 @@ export default function CreateRecord() {
 
       <header>
         <h1>Issue Secure Record</h1>
-        <p style={{ color: 'var(--text-muted)', lineHeight: '1.75' }}>Register a new immutable medical record with MediLance Protocol.</p>
+        <p style={{ color: 'var(--text-muted)', lineHeight: '1.75' }}>Register a new immutable record with FinLance Protocol.</p>
       </header>
 
       <div className="flex gap-4">
