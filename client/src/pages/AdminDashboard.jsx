@@ -969,23 +969,24 @@ export default function AdminDashboard() {
                       </div>
                       <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <div>
-                          <p style={{ fontWeight: 800, fontSize: '0.95rem', margin: 0 }}>{rec.patientName}</p>
-                          <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 }}>{rec.registerNumber} • Issued by @{rec.issuerUsername}</p>
+                          <p style={{ fontWeight: 800, fontSize: '0.95rem', margin: 0 }}>{rec.txId || rec.dataHash?.slice(0, 12) || 'Transaction'}</p>
+                          <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 }}>
+                            {rec.fromAccount} -&gt; {rec.toAccount} | Rs. {Number(rec.amount || 0).toLocaleString('en-IN')} | {rec.channel || 'UPI'} | Issued by @{rec.issuerUsername}
+                          </p>
                         </div>
                         <ChevronDown size={16} color="var(--text-muted)" style={{ transform: isExpanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
                       </div>
                     </div>
                     {isExpanded && (
                       <div style={{ padding: '1rem', borderTop: '1px solid var(--border)', background: 'rgba(100,116,139,0.03)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '1rem' }}>
-                        <div><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Date of Birth</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>{rec.dob}</p></div>
-                        <div><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Gender</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>{rec.gender}</p></div>
-                        <div><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Blood Group</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>{rec.bloodGroup}</p></div>
-                        <div><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Record Type</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>{rec.recordType}</p></div>
-                        <div><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Doctor</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>{rec.doctorName}</p></div>
-                        <div><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Issue Date</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>{rec.issueDate}</p></div>
-                        <div style={{ gridColumn: '1 / -1' }}><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Diagnosis</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>{rec.diagnosis}</p></div>
-                        {rec.medCosts && <div><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Medical Costs</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>₹{rec.medCosts}</p></div>}
-                        {rec.mode === 'mint' && <div style={{ gridColumn: '1 / -1' }}><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Mint File</p><p style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--primary)' }}>Attached Mint File</p></div>}
+                        <div><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>TXN ID</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>{rec.txId || '-'}</p></div>
+                        <div><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>From Account</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>{rec.fromAccount || '-'}</p></div>
+                        <div><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>To Account</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>{rec.toAccount || '-'}</p></div>
+                        <div><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Amount</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>Rs. {Number(rec.amount || 0).toLocaleString('en-IN')}</p></div>
+                        <div><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Channel</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>{rec.channel || '-'}</p></div>
+                        <div><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Device / IP</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>{[rec.deviceId, rec.ipAddress].filter(Boolean).join(' / ') || '-'}</p></div>
+                        <div><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Risk Score</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>{rec.riskScore !== undefined ? `${rec.riskScore}/100 (${rec.grade})` : '-'}</p></div>
+                        <div><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Routing / Status</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>{rec.route || rec.approvalStatus || '-'}</p></div>
                         <div style={{ gridColumn: '1 / -1' }}><p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Created At</p><p style={{ fontSize: '0.85rem', fontWeight: 600 }}>{new Date(rec.createdAt).toLocaleString()}</p></div>
                       </div>
                     )}

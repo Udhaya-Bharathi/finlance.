@@ -1,4 +1,4 @@
-﻿const bcrypt = require('bcryptjs');
+const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { connectToDB, getDB } = require('./db');
 const { computeRiskScore } = require('./fraud');
