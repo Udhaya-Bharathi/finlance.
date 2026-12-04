@@ -1,5 +1,6 @@
 /**
- * baselines.js - FinLance Baselines & Cost Benchmarks
+ * baselines.js - FinLance Cost Benchmarks
+ * Derived from IRDAI and NHA benchmark reports for the Indian health insurance market.
  */
 
 const BILLING_BASELINES = {

@@ -170,7 +170,7 @@ export default function VerificationPage() {
   const scannerRef = useRef(null);
 
   useEffect(() => {
-    return () => { try { scannerRef.current?.stop().catch(() => {}); } catch { /* ignore cleanup error */ } };
+    return () => { try { scannerRef.current?.stop().catch(() => { }); } catch { /* ignore cleanup error */ } };
   }, []);
 
   const canVerify = user && (user.isMasterAdmin || ['verifier', 'dual'].includes(user.role));
@@ -493,7 +493,7 @@ export default function VerificationPage() {
             <p style={{ fontSize: '0.8rem', fontWeight: 700, margin: 0, color: 'var(--text)' }}>Starting Score: 100</p>
             <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0, marginTop: '0.2rem' }}>All records begin with a perfect score if the cryptographic hash matches the original document.</p>
           </div>
-          
+
           <div style={{ padding: '0.75rem', background: 'var(--surface)', borderRadius: 8, border: '1px solid var(--border)' }}>
             <p style={{ fontSize: '0.8rem', fontWeight: 700, margin: 0, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               <AlertTriangle size={14} color="#f59e0b" /> Score Deductions
@@ -572,8 +572,8 @@ export default function VerificationPage() {
               : mintStages.s2 === 'pass' ? 'rgba(250,204,21,0.07)'
                 : mintStages.s2 === 'no-qr' ? 'rgba(255,255,255,0.03)' : 'rgba(239,68,68,0.07)',
             border: `1px solid ${mintStages.s1 === 'pass' && mintStages.s2 === 'pass' ? 'rgba(37,99,235,0.25)'
-                : mintStages.s2 === 'pass' ? 'rgba(250,204,21,0.3)'
-                  : mintStages.s2 === 'no-qr' ? 'var(--border)' : 'rgba(239,68,68,0.25)'}`,
+              : mintStages.s2 === 'pass' ? 'rgba(250,204,21,0.3)'
+                : mintStages.s2 === 'no-qr' ? 'var(--border)' : 'rgba(239,68,68,0.25)'}`,
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem' }}>
               {mintStages.s1 === 'pass' && mintStages.s2 === 'pass' && <Info size={18} color="var(--primary)" />}

@@ -167,7 +167,7 @@ export default function BulkUpload() {
             </label>
             {csvFile && (
               <button type="button"
-                onClick={(e) => { e.preventDefault(); e.stopPropagation(); setCsvFile(null); setParsedData([]); const i = document.getElementById('bulk-csv'); if(i) i.value=''; }}
+                onClick={(e) => { e.preventDefault(); e.stopPropagation(); setCsvFile(null); setParsedData([]); const i = document.getElementById('bulk-csv'); if (i) i.value = ''; }}
                 style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px', color: '#22c55e', fontSize: '1rem', lineHeight: 1 }}
                 title="Remove file">
                 ×

@@ -64,6 +64,7 @@ export default function VerifierDashboard() {
   const [ghostLoading, setGhostLoading] = useState(false);
   const [expandedCluster, setExpandedCluster] = useState(null);
 
+  // ── Phase 4.1: Express Approval ──
   const [expressData, setExpressData] = useState(null);
   const [expressLoading, setExpressLoading] = useState(false);
   const [expandedExpress, setExpandedExpress] = useState(null);
@@ -761,7 +762,7 @@ export default function VerifierDashboard() {
                         <CheckCircle2 size={14} /> AUTO-APPROVED · Score {rec.integrityScore}/100
                       </div>
                       <div style={{ flex: 1, display: 'flex', alignItems: 'center' }}>
-                        <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', margin: 0 }}>This record has passed all FinLance integrity checks and qualifies for immediate processing.</p>
+                        <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', margin: 0 }}>This record has passed all FinLance integrity checks and qualifies for immediate payout processing.</p>
                       </div>
                     </div>
 
