@@ -35,14 +35,13 @@ const verifierRoutes  = require('./routes/verifierRoutes');
 const app = express();
 const PORT = process.env.PORT || 3005;
 const upload = multer({ storage: multer.memoryStorage() });
+const uploadMany = multer({ storage: multer.memoryStorage() });
 
 app.use(cors());
 app.use(express.json());
 
-// Health Check
 app.get('/api/health', (req, res) => res.json({ status: 'ok', service: 'FinLance 1.0' }));
 
-// Action Logger Helper
 async function logAction(username, actionType, status, details) {
     try {
         const db = getDB();
@@ -51,14 +50,13 @@ async function logAction(username, actionType, status, details) {
             actionType,
             status,
             details,
-            timestamp: new Date()
+            timestamp: new Date(),
         });
     } catch (e) {
         console.error('Action logging failed:', e.message);
     }
 }
 
-// Database Connection Middleware
 app.use(async (req, res, next) => {
     try {
         await connectToDB();
@@ -69,7 +67,6 @@ app.use(async (req, res, next) => {
     }
 });
 
-// Attach Token Verification across all routes
 app.use(verifyToken);
 
 app.use('/api/users',     userRoutes);
@@ -77,22 +74,16 @@ app.use('/api/admin',     adminRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/verifier',  verifierRoutes);
 
-// Rate Limiter for Guest Verifications (10 per day per IP)
 const verificationStore = {};
 const checkVerificationLimit = async (req, res, next) => {
-    if (req.user && req.user.username && req.user.username !== 'guest') {
-        return next();
-    }
-
+    if (req.user && req.user.username && req.user.username !== 'guest') return next();
     const ip = req.ip || req.connection.remoteAddress || 'unknown';
     const today = new Date().toISOString().split('T')[0];
     const key = `${ip}_${today}`;
-
     if (!verificationStore[key]) verificationStore[key] = 0;
     if (verificationStore[key] >= 10) {
         return res.status(429).json({ error: 'Daily guest verification limit reached. Please log in for unlimited checks.' });
     }
-
     verificationStore[key]++;
     next();
 };
@@ -123,83 +114,133 @@ async function hashFileBuffer(buffer, mimetype) {
     return crypto.createHash('sha256').update(buffer).digest('hex');
 }
 
-async function getVerificationHistory(hash, db) {
-    const allActions = await db.collection('actions').find({ actionType: 'verified', status: 'success' }).sort({ timestamp: 1 }).limit(5000).toArray();
-    const relevant = allActions.filter(a => a.details?.dataHash === hash || a.details?.fileHash === hash);
-    if (relevant.length === 0) return { count: 0, verifiers: [], firstVerified: null, lastVerified: null };
+async function updateAccountProfile(tx, db) {
+    if (!tx.fromAccount) return;
+    const existing = await db.collection('account_profiles').findOne({ accountId: tx.fromAccount });
+    const amount = parseFloat(tx.amount) || 0;
+    const prevCount = existing?.txCount || 0;
+    const prevAvg = existing?.avgAmount || amount;
+    const txCount = prevCount + 1;
+    const avgAmount = prevCount === 0 ? amount : Math.round(((prevAvg * prevCount) + amount) / txCount);
+    const knownDevices = new Set(existing?.knownDevices || []);
+    const knownIps = new Set(existing?.knownIps || []);
+    if (tx.deviceId) knownDevices.add(tx.deviceId);
+    if (tx.ipAddress) knownIps.add(tx.ipAddress);
 
-    const usernamesSeen = [];
-    const seen = new Set();
-    for (const a of relevant) {
-        if (a.username && !seen.has(a.username)) {
-            seen.add(a.username);
-            usernamesSeen.push(a.username);
-        }
-    }
-    const usersList = usernamesSeen.length
-        ? await db.collection('users').find({ username: { $in: usernamesSeen } }).toArray()
-        : [];
-    const userMap = Object.fromEntries(usersList.map(u => [u.username, u.fullName || u.username]));
-    const verifiers = usernamesSeen.map(u => ({ username: u, fullName: userMap[u] || u }));
-    return {
-        count: relevant.length,
-        verifiers,
-        firstVerified: relevant[0]?.timestamp || null,
-        lastVerified: relevant[relevant.length - 1]?.timestamp || null,
-    };
+    await db.collection('account_profiles').updateOne(
+        { accountId: tx.fromAccount },
+        {
+            $set: {
+                accountId: tx.fromAccount,
+                avgAmount,
+                txCount,
+                knownDevices: [...knownDevices],
+                knownIps: [...knownIps],
+                trustOffset: existing?.trustOffset || 0,
+                updatedAt: new Date().toISOString(),
+            },
+        },
+        { upsert: true }
+    );
 }
 
-// Basic Record Creation (Protected: Issuer or Dual)
-app.post('/api/create-record', requireRole(['issuer', 'dual']), async (req, res) => {
+async function ingestSingleTransaction(txPayload, username, db) {
+    const txId = txPayload.txId || `TXN-${Date.now().toString().slice(-6)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+    const normalized = {
+        ...txPayload,
+        txId,
+        amount: parseFloat(txPayload.amount) || 0,
+        channel: txPayload.channel || 'UPI',
+        timestamp: txPayload.timestamp || new Date().toISOString(),
+    };
+    const txHash = createStableHash(normalized);
+    const existing = await db.collection('transactions').findOne({ txId });
+    if (existing) return { duplicate: true, txId, txHash };
+
+    const issuer = await db.collection('users').findOne({ username });
+    const issuerProfile = issuer
+        ? { fullName: issuer.fullName, role: issuer.role, type: issuer.type, institution: issuer.institution || '' }
+        : null;
+
+    const fraud = await computeRiskScore({ ...normalized, txHash, issuerUsername: username }, db);
+    const doc = {
+        ...normalized,
+        txHash,
+        dataHash: txHash,
+        mode: 'transaction',
+        riskScore: fraud.score,
+        grade: fraud.grade,
+        route: fraud.route,
+        approvalStatus: fraud.route === 'INVESTIGATOR_QUEUE' ? 'pending' : 'accepted',
+        issuerUsername: username,
+        issuerProfile,
+        createdAt: new Date().toISOString(),
+    };
+
+    await db.collection('transactions').insertOne(doc);
+    await updateAccountProfile(doc, db);
+    return { duplicate: false, transaction: doc, fraud };
+}
+
+// Ingest single transaction
+app.post('/api/transactions/ingest', requireRole(['issuer', 'dual']), async (req, res) => {
     try {
         const username = req.user.username;
-        const { recordData } = req.body;
-        if (!recordData) return res.status(400).json({ error: 'Record data is required.' });
-
-        const dataHash = createStableHash(recordData);
-        const db = getDB();
-
-        const existing = await db.collection('medical_records').findOne({ dataHash });
-        if (existing) {
-            await logAction(username, 'issued', 'failed', { dataHash, reason: 'duplicate' });
-            return res.status(409).json({ error: 'Identical record is already registered on the network.', dataHash });
+        const txData = req.body.transaction || req.body.recordData || req.body;
+        if (!txData || !txData.fromAccount || !txData.toAccount) {
+            return res.status(400).json({ error: 'fromAccount and toAccount are required.' });
         }
-
-        const issuer = await db.collection('users').findOne({ username });
-        const issuerProfile = issuer
-            ? { fullName: issuer.fullName, role: issuer.role, type: issuer.type, institution: issuer.institution || '' }
-            : null;
-
-        await db.collection('medical_records').insertOne({
-            ...recordData,
-            dataHash,
-            mode: 'basic',
-            issuerUsername: username,
-            issuerProfile,
-            createdAt: new Date()
+        const db = getDB();
+        const result = await ingestSingleTransaction(txData, username, db);
+        if (result.duplicate) {
+            return res.status(409).json({ error: `Transaction ${result.txId} is already registered.`, txId: result.txId, dataHash: result.txHash });
+        }
+        await logAction(username, 'tx_ingested', 'success', { txId: result.transaction.txId, txHash: result.transaction.txHash, score: result.fraud.score });
+        res.status(201).json({
+            message: 'Transaction ingested and scored.',
+            txId: result.transaction.txId,
+            dataHash: result.transaction.txHash,
+            transaction: result.transaction,
+            fraud: result.fraud,
         });
-
-        await logAction(username, 'issued', 'success', { dataHash, patientName: recordData.patientName });
-        res.status(201).json({ message: 'Record created successfully.', dataHash });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
 });
 
-// Mint Record Creation (Protected: Issuer or Dual)
+// Bulk transaction ingestion
+app.post('/api/transactions/bulk', requireRole(['issuer', 'dual']), async (req, res) => {
+    try {
+        const { records } = req.body;
+        if (!Array.isArray(records)) return res.status(400).json({ error: 'Array of transactions expected.' });
+        const db = getDB();
+        const username = req.user.username;
+        const results = [];
+        for (const r of records) {
+            const out = await ingestSingleTransaction(r, username, db);
+            if (out.duplicate) results.push({ txId: out.txId, dataHash: out.txHash, status: 'exists' });
+            else results.push({ ...out.transaction, status: 'created', fraud: out.fraud });
+        }
+        await logAction(username, 'bulk_ingested', 'success', { count: results.length });
+        res.json({ message: 'Bulk transaction processing completed.', results });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Register Mint Invoice linked to a txId
 app.post('/api/create-record-file', requireRole(['issuer', 'dual']), upload.single('file'), async (req, res) => {
     try {
         const username = req.user.username;
-        if (!req.file || !req.body.recordData) return res.status(400).json({ error: 'File and record metadata are required.' });
-
+        if (!req.file || !req.body.recordData) return res.status(400).json({ error: 'Invoice file and metadata are required.' });
         const parsedData = JSON.parse(req.body.recordData);
         const fileHash = await hashFileBuffer(req.file.buffer, req.file.mimetype);
         const db = getDB();
 
-        const existing = await db.collection('medical_records').findOne({ fileHash });
+        const existing = await db.collection('invoices').findOne({ fileHash });
         if (existing) {
-            await logAction(username, 'mint_issued', 'failed', { fileHash, reason: 'duplicate' });
-            return res.status(409).json({ error: 'Document file is already registered on the network.', dataHash: fileHash });
+            await logAction(username, 'mint_invoice_issued', 'failed', { fileHash, reason: 'duplicate' });
+            return res.status(409).json({ error: 'Identical invoice file is already registered.', dataHash: fileHash });
         }
 
         const issuer = await db.collection('users').findOne({ username });
@@ -207,85 +248,82 @@ app.post('/api/create-record-file', requireRole(['issuer', 'dual']), upload.sing
             ? { fullName: issuer.fullName, role: issuer.role, type: issuer.type, institution: issuer.institution || '' }
             : null;
 
-        await db.collection('medical_records').insertOne({
+        await db.collection('invoices').insertOne({
             ...parsedData,
             fileHash,
             mode: 'mint',
             issuerUsername: username,
             issuerProfile,
-            createdAt: new Date()
+            createdAt: new Date().toISOString(),
         });
 
-        await logAction(username, 'mint_issued', 'success', { fileHash, patientName: parsedData.patientName });
-        res.status(201).json({ message: 'Mint record registered successfully.', dataHash: fileHash });
+        await logAction(username, 'mint_invoice_issued', 'success', { fileHash, txId: parsedData.txId });
+        res.status(201).json({ message: 'Mint invoice registered successfully.', dataHash: fileHash });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
 });
 
-// Verification Endpoints (Accessible to public guests & verifiers)
+// Lookup transaction by txId or txHash
 app.post('/api/verify-record', checkVerificationLimit, async (req, res) => {
     try {
         const username = req.user?.username || 'guest';
-        const { dataHash } = req.body;
-        if (!dataHash) return res.status(400).json({ error: 'Verification hash is required.' });
+        const { dataHash, txId } = req.body;
+        const queryVal = (txId || dataHash || '').trim();
+        if (!queryVal) return res.status(400).json({ error: 'Transaction ID or hash is required.' });
 
         const db = getDB();
-        const found = await db.collection('medical_records').findOne({ dataHash });
+        const found = (await db.collection('transactions').findOne({ txId: queryVal }))
+            || (await db.collection('transactions').findOne({ txHash: queryVal }))
+            || (await db.collection('transactions').findOne({ dataHash: queryVal }));
 
-        if (found) {
-            const { _id, dataHash: _, fileHash: __, mode, ...details } = found;
-            await logAction(username, 'verified', 'success', { dataHash, mode });
-            const fraud = await computeRiskScore({ ...details, dataHash, issuerUsername: found.issuerUsername }, db);
-            const verificationHistory = await getVerificationHistory(dataHash, db);
-            res.json({ verified: true, record: details, mode, fraud, verificationHistory });
-        } else {
-            await logAction(username, 'verified', 'failed', { dataHash });
-            res.status(404).json({ verified: false, error: 'Record not found or unverified hash.' });
+        if (!found) {
+            await logAction(username, 'verified', 'failed', { queryVal });
+            return res.status(404).json({ verified: false, error: 'Transaction not found on network.' });
         }
+
+        const { _id, ...details } = found;
+        await logAction(username, 'verified', 'success', { txId: found.txId, txHash: found.txHash });
+        const fraud = await computeRiskScore(found, db);
+        res.json({ verified: true, record: details, mode: 'transaction', fraud });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
 });
 
+// Mint Invoice Verification (Stage 1 file hash + Stage 2 txId cross-check)
 app.post('/api/verify-file', checkVerificationLimit, upload.single('file'), async (req, res) => {
     try {
         const username = req.user?.username || 'guest';
-        if (!req.file) return res.status(400).json({ error: 'File upload is required.' });
+        if (!req.file) return res.status(400).json({ error: 'Invoice file upload is required.' });
 
         const fileHash = await hashFileBuffer(req.file.buffer, req.file.mimetype);
         const db = getDB();
-        const found = await db.collection('medical_records').findOne({ fileHash, mode: 'mint' });
-
-        if (found) {
-            const { _id, fileHash: _, mode, ...details } = found;
-            const fraud = await computeRiskScore({ ...details, fileHash, issuerUsername: found.issuerUsername }, db);
-            await logAction(username, 'verified', 'success', { fileHash, mode: 'mint' });
-            const verificationHistory = await getVerificationHistory(fileHash, db);
-            res.json({ verified: true, record: details, fraud, verificationHistory });
-        } else {
-            res.status(404).json({ verified: false, error: 'Document was altered or not registered on network.' });
+        const found = await db.collection('invoices').findOne({ fileHash });
+        if (!found) {
+            return res.status(404).json({ verified: false, error: 'Invoice was altered or not registered on network.' });
         }
+
+        const linkedTx = found.txId ? await db.collection('transactions').findOne({ txId: found.txId }) : null;
+        const fraud = linkedTx ? await computeRiskScore(linkedTx, db) : { score: 85, grade: 'B', flags: [] };
+        if (linkedTx && found.amount && parseFloat(found.amount) !== parseFloat(linkedTx.amount)) {
+            fraud.flags.unshift({
+                type: 'INVOICE_AMOUNT_MISMATCH',
+                severity: 'critical',
+                message: `Invoice amount Rs. ${found.amount} differs from recorded transaction ${linkedTx.txId} (Rs. ${linkedTx.amount}).`,
+            });
+            fraud.score = Math.max(0, fraud.score - 35);
+            fraud.grade = fraud.score >= 90 ? 'A' : fraud.score >= 75 ? 'B' : fraud.score >= 55 ? 'C' : 'D';
+        }
+
+        await logAction(username, 'verified', 'success', { fileHash, mode: 'mint', txId: found.txId });
+        const { _id, ...details } = found;
+        res.json({ verified: true, record: details, linkedTransaction: linkedTx, fraud });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
 });
 
-app.get('/api/risk-score/:hash', async (req, res) => {
-    try {
-        const { hash } = req.params;
-        const db = getDB();
-        const found = (await db.collection('medical_records').findOne({ dataHash: hash })) ||
-                      (await db.collection('medical_records').findOne({ fileHash: hash }));
-        if (!found) return res.status(404).json({ error: 'Record not found.' });
-        const fraud = await computeRiskScore(found, db);
-        res.json({ hash, fraud });
-    } catch (error) {
-        res.status(500).json({ error: error.message });
-    }
-});
-
-const uploadMany = multer({ storage: multer.memoryStorage() });
 app.post('/api/bulk-verify-mint', checkVerificationLimit, uploadMany.array('files', 20), async (req, res) => {
     try {
         if (!req.files || req.files.length === 0) return res.status(400).json({ error: 'No files provided for bulk verification.' });
@@ -293,9 +331,9 @@ app.post('/api/bulk-verify-mint', checkVerificationLimit, uploadMany.array('file
         const results = [];
         for (const f of req.files) {
             const fileHash = await hashFileBuffer(f.buffer, f.mimetype);
-            const found = await db.collection('medical_records').findOne({ fileHash, mode: 'mint' });
+            const found = await db.collection('invoices').findOne({ fileHash });
             if (found) {
-                const { _id, fileHash: _, mode, ...details } = found;
+                const { _id, ...details } = found;
                 results.push({ filename: f.originalname, verified: true, record: details });
             } else {
                 results.push({ filename: f.originalname, verified: false });
@@ -307,35 +345,41 @@ app.post('/api/bulk-verify-mint', checkVerificationLimit, uploadMany.array('file
     }
 });
 
-// Bulk Record Creation (Protected)
-app.post('/api/bulk-create', requireRole(['issuer', 'dual']), async (req, res) => {
+// Live Attack & Traffic Simulator for Demo
+app.post('/api/demo/simulate', requireRole(['issuer', 'dual']), async (req, res) => {
     try {
-        const { records } = req.body;
-        if (!Array.isArray(records)) return res.status(400).json({ error: 'Array of records expected.' });
-
-        const db = getDB();
-        const results = [];
+        const { scenario = 'ato_mule_ring' } = req.body;
         const username = req.user.username;
+        const db = getDB();
+        const now = Date.now();
+        const batch = [];
 
-        for (const record of records) {
-            const dataHash = createStableHash(record);
-            const exists = await db.collection('medical_records').findOne({ dataHash });
-            if (!exists) {
-                await db.collection('medical_records').insertOne({
-                    ...record,
-                    dataHash,
-                    mode: 'basic',
-                    issuerUsername: username,
-                    createdAt: new Date()
-                });
-                results.push({ ...record, dataHash, status: 'created' });
-            } else {
-                results.push({ ...record, dataHash, status: 'exists' });
-            }
+        if (scenario === 'normal') {
+            batch.push(
+                { fromAccount: 'ACC-1001', toAccount: 'MERCH-RETAIL-01', amount: 1450, channel: 'UPI', deviceId: 'DEV-HOME-1', ipAddress: '10.0.0.12', timestamp: new Date(now).toISOString() },
+                { fromAccount: 'ACC-1002', toAccount: 'MERCH-FOOD-04', amount: 680, channel: 'WALLET', deviceId: 'DEV-HOME-2', ipAddress: '10.0.0.18', timestamp: new Date(now + 1000).toISOString() }
+            );
+        } else if (scenario === 'circular_loop') {
+            batch.push(
+                { fromAccount: 'ACC-LOOP-A', toAccount: 'ACC-LOOP-B', amount: 48000, channel: 'IMPS', deviceId: 'DEV-RING-9', ipAddress: '192.168.9.9', timestamp: new Date(now - 600000).toISOString() },
+                { fromAccount: 'ACC-LOOP-B', toAccount: 'ACC-LOOP-C', amount: 47500, channel: 'IMPS', deviceId: 'DEV-RING-9', ipAddress: '192.168.9.9', timestamp: new Date(now - 300000).toISOString() },
+                { fromAccount: 'ACC-LOOP-C', toAccount: 'ACC-LOOP-A', amount: 47000, channel: 'IMPS', deviceId: 'DEV-RING-9', ipAddress: '192.168.9.9', timestamp: new Date(now).toISOString() }
+            );
+        } else {
+            // Default: ato_mule_ring
+            batch.push(
+                { fromAccount: 'ACC-101', toAccount: 'MULE-204', amount: 45000, channel: 'IMPS', deviceId: 'DEV-X99', ipAddress: '172.16.8.44', timestamp: new Date(now - 240000).toISOString() },
+                { fromAccount: 'ACC-101', toAccount: 'MULE-205', amount: 45000, channel: 'IMPS', deviceId: 'DEV-X99', ipAddress: '172.16.8.44', timestamp: new Date(now - 180000).toISOString() },
+                { fromAccount: 'MULE-204', toAccount: 'MERCH-889', amount: 43500, channel: 'MERCHANT', merchantCategory: 'High-Risk', deviceId: 'DEV-X99', ipAddress: '172.16.8.44', timestamp: new Date(now - 60000).toISOString() },
+                { fromAccount: 'MULE-205', toAccount: 'MERCH-889', amount: 44000, channel: 'MERCHANT', merchantCategory: 'High-Risk', deviceId: 'DEV-X99', ipAddress: '172.16.8.44', timestamp: new Date(now).toISOString() }
+            );
         }
 
-        await logAction(username, 'bulk_issued', 'success', { count: results.length });
-        res.json({ message: 'Bulk processing completed.', results });
+        const results = [];
+        for (const tx of batch) {
+            results.push(await ingestSingleTransaction(tx, username, db));
+        }
+        res.status(201).json({ message: `Simulated ${scenario} (${results.length} transactions).`, results });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }

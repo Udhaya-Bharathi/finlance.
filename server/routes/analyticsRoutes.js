@@ -271,4 +271,45 @@ router.get('/express-approval', requireRole(['verifier', 'dual']), async (req, r
     }
 });
 
+// GET /api/analytics/graph (Verifiers, Dual, and Admin)
+router.get('/graph', requireRole(['verifier', 'dual']), async (req, res) => {
+    try {
+        const db = getDB();
+        const allRecords = await db.collection('transactions').find({}).sort({ createdAt: -1 }).limit(300).toArray();
+        const nodeMap = new Map();
+        const edges = [];
+
+        for (const tx of allRecords) {
+            if (tx.fromAccount && !nodeMap.has(tx.fromAccount)) {
+                nodeMap.set(tx.fromAccount, { id: tx.fromAccount, label: tx.fromAccount, type: 'account', flagged: false });
+            }
+            if (tx.toAccount && !nodeMap.has(tx.toAccount)) {
+                const isMerch = tx.channel === 'MERCHANT' || String(tx.toAccount).startsWith('MERCH');
+                nodeMap.set(tx.toAccount, { id: tx.toAccount, label: tx.toAccount, type: isMerch ? 'merchant' : 'account', flagged: false });
+            }
+            if (tx.fromAccount && tx.toAccount) {
+                const isRisky = (tx.riskScore !== undefined && tx.riskScore < 90) || tx.approvalStatus === 'rejected' || tx.approvalStatus === 'flagged';
+                if (isRisky) {
+                    nodeMap.get(tx.fromAccount).flagged = true;
+                    nodeMap.get(tx.toAccount).flagged = true;
+                }
+                edges.push({
+                    id: tx.txId || String(tx._id),
+                    source: tx.fromAccount,
+                    target: tx.toAccount,
+                    amount: tx.amount,
+                    channel: tx.channel,
+                    riskScore: tx.riskScore ?? 100,
+                    risky: isRisky,
+                });
+            }
+        }
+
+        res.json({ nodes: [...nodeMap.values()], edges, generatedAt: new Date().toISOString() });
+    } catch (err) {
+        console.error('[Analytics] graph error:', err);
+        res.status(500).json({ error: 'Graph generation failed.' });
+    }
+});
+
 module.exports = router;

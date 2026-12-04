@@ -7,6 +7,8 @@ import {
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import FraudPanel from '../components/FraudPanel';
+import FraudGraph from '../components/FraudGraph';
+import { saveSnapshot, loadSnapshot } from '../utils/offlineCache';
 import API_BASE from '../config';
 
 const API = `${API_BASE}/api/verifier`;
@@ -63,6 +65,7 @@ export default function VerifierDashboard() {
   const [ghostData, setGhostData] = useState(null);
   const [ghostLoading, setGhostLoading] = useState(false);
   const [expandedCluster, setExpandedCluster] = useState(null);
+  const [graphData, setGraphData] = useState({ nodes: [], edges: [] });
 
   // ── Phase 4.1: Express Approval ──
   const [expressData, setExpressData] = useState(null);
@@ -74,13 +77,30 @@ export default function VerifierDashboard() {
   const fetchGhost = useCallback(async () => {
     setGhostLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/analytics/ghost-procedures`, {
+      const res = await fetch(`${API_BASE}/api/analytics/fraud-rings`, {
         headers: getAuthHeaders(),
       });
       const data = await res.json();
       setGhostData(data);
-    } catch { setGhostData(null); }
-    finally { setGhostLoading(false); }
+      saveSnapshot('fraud_rings', data);
+    } catch {
+      const cached = await loadSnapshot('fraud_rings');
+      if (cached) setGhostData(cached);
+    } finally { setGhostLoading(false); }
+  }, [getAuthHeaders]);
+
+  const fetchGraph = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/analytics/graph`, { headers: getAuthHeaders() });
+      const data = await res.json();
+      if (res.ok) {
+        setGraphData(data);
+        saveSnapshot('fraud_graph', data);
+      }
+    } catch {
+      const cached = await loadSnapshot('fraud_graph');
+      if (cached) setGraphData(cached);
+    }
   }, [getAuthHeaders]);
 
 
@@ -136,10 +156,10 @@ export default function VerifierDashboard() {
     let cancelled = false;
     (async () => {
       if (cancelled) return;
-      await Promise.all([fetchQueue(), fetchGhost(), fetchExpress()]);
+      await Promise.all([fetchQueue(), fetchGhost(), fetchExpress(), fetchGraph()]);
     })();
     return () => { cancelled = true; };
-  }, [user, fetchQueue, fetchGhost, fetchExpress]);
+  }, [user, fetchQueue, fetchGhost, fetchExpress, fetchGraph]);
 
   const selectRecord = (rec) => {
     setSelected(rec);
@@ -245,7 +265,8 @@ export default function VerifierDashboard() {
       <div style={{ display: 'flex', gap: '0.25rem', marginBottom: '1.75rem', borderBottom: '1px solid var(--border)', paddingBottom: '0', overflowX: 'auto' }}>
         {[
           { id: 'queue', label: 'Anomalies Queue', icon: <AlertTriangle size={14} /> },
-          { id: 'ghost', label: 'Ghost Filters', icon: <Ghost size={14} />, badge: ghostData?.clusters?.length || null },
+          { id: 'graph', label: 'Fraud Map', icon: <Ghost size={14} />, badge: graphData?.nodes?.length || null },
+          { id: 'ghost', label: 'Fraud Rings', icon: <Ghost size={14} />, badge: ghostData?.clusters?.length || null },
           { id: 'express', label: 'Express Approval', icon: <Zap size={14} />, badge: expressData?.total || null, badgeColor: '#22c55e' },
         ].map(tab => (
           <button key={tab.id} onClick={() => setActiveTab(tab.id)} style={{
@@ -498,6 +519,10 @@ export default function VerifierDashboard() {
       )}
 
       {/* ── Ghost Procedure Filters Tab ── */}
+      {activeTab === 'graph' && (
+        <FraudGraph nodes={graphData.nodes} edges={graphData.edges} />
+      )}
+
       {activeTab === 'ghost' && (
         <div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '0.75rem' }}>

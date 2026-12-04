@@ -86,6 +86,22 @@ router.patch('/decision', async (req, res) => {
 
         if (result.matchedCount === 0) return res.status(404).json({ error: 'Record not found.' });
 
+        // Adaptive feedback: adjust source account trustOffset and knownDevices
+        const tx = await db.collection('transactions').findOne(filter);
+        if (tx?.fromAccount) {
+            const profile = await db.collection('account_profiles').findOne({ accountId: tx.fromAccount });
+            const currentOffset = profile?.trustOffset || 0;
+            const delta = action === 'accepted' ? 5 : action === 'rejected' ? -10 : 0;
+            const nextOffset = Math.max(-30, Math.min(20, currentOffset + delta));
+            const knownDevices = new Set(profile?.knownDevices || []);
+            if (action === 'accepted' && tx.deviceId) knownDevices.add(tx.deviceId);
+            await db.collection('account_profiles').updateOne(
+                { accountId: tx.fromAccount },
+                { $set: { accountId: tx.fromAccount, trustOffset: nextOffset, knownDevices: [...knownDevices] } },
+                { upsert: true }
+            );
+        }
+
         await db.collection('actions').insertOne({
             username: verifiedBy,
             actionType: 'verifier_decision',

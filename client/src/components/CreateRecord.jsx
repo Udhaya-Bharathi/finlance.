@@ -1,28 +1,32 @@
 import { useState } from 'react';
-import QRCode from 'qrcode';
-import { CheckCircle, AlertCircle, ArrowLeft, Paperclip, Shield, Calendar } from 'lucide-react';
+import { CheckCircle, AlertCircle, ArrowLeft, Paperclip, Shield, Zap } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import FraudPanel from './FraudPanel';
 import API_BASE from '../config';
 
-// Reusable label component with required asterisk
 const Req = () => <span style={{ color: '#ef4444', marginLeft: '2px' }}>*</span>;
 
 export default function CreateRecord() {
   const { user, getAuthHeaders } = useAuth();
-  const [mode, setMode] = useState('basic');
+  const [mode, setMode] = useState('transaction');
   const [formData, setFormData] = useState({
-    patientName: '', gender: '', age: '', dob: '',
-    registerNumber: '', bloodGroup: '', existingConditions: 'None',
-    contactNumber: '', address: '', recordType: '',
-    diagnosis: '', doctorName: '', issueDate: new Date().toISOString().split('T')[0], issuerName: '',
-    medCosts: ''
+    txId: '',
+    fromAccount: '',
+    toAccount: '',
+    amount: '',
+    channel: 'UPI',
+    merchantCategory: 'Retail',
+    deviceId: '',
+    ipAddress: '',
+    geo: 'Chennai, IN',
+    timestamp: new Date().toISOString().slice(0, 16),
   });
   const [file, setFile] = useState(null);
-  const [qrCode, setQrCode] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [simLoading, setSimLoading] = useState('');
   const [error, setError] = useState(null);
-  const [success, setSuccess] = useState(false);
+  const [result, setResult] = useState(null);
 
   const canIssue = user && (user.isMasterAdmin || ['issuer', 'dual'].includes(user.role));
 
@@ -31,7 +35,7 @@ export default function CreateRecord() {
       <div className="container" style={{ paddingTop: '4rem', textAlign: 'center' }}>
         <Shield size={48} color="var(--primary)" style={{ margin: '0 auto 1rem' }} />
         <h2>Access Denied</h2>
-        <p style={{ color: 'var(--text-muted)' }}>Your role does not permit issuing records. Only Issuers and Dual accounts can access this page.</p>
+        <p style={{ color: 'var(--text-muted)' }}>Only Issuers and Dual accounts can ingest transactions or register Mint invoices.</p>
         <Link to="/" className="btn mt-4">Go Home</Link>
       </div>
     );
@@ -41,48 +45,41 @@ export default function CreateRecord() {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  // Block characters that don't belong in a name (letters and spaces only)
-  const onlyLetters = (e) => { if (!/^[a-zA-Z\s]$/.test(e.key) && !['Backspace', 'Tab', 'ArrowLeft', 'ArrowRight', 'Delete'].includes(e.key)) e.preventDefault(); };
-  // Block non-alphanumeric for IDs
-  const onlyAlphaNum = (e) => { if (!/^[a-zA-Z0-9]$/.test(e.key) && !['Backspace', 'Tab', 'ArrowLeft', 'ArrowRight', 'Delete', '-'].includes(e.key)) e.preventDefault(); };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    setSuccess(false);
+    setResult(null);
 
     try {
-      const apiBase = API_BASE;
-      const path = mode === 'basic' ? '/api/create-record' : '/api/create-record-file';
+      const path = mode === 'transaction' ? '/api/transactions/ingest' : '/api/create-record-file';
       let body;
-      let headers = getAuthHeaders();
+      const headers = getAuthHeaders();
 
-      if (mode === 'basic') {
-        body = JSON.stringify({ recordData: formData });
+      if (mode === 'transaction') {
+        body = JSON.stringify({
+          transaction: {
+            ...formData,
+            timestamp: formData.timestamp ? new Date(formData.timestamp).toISOString() : new Date().toISOString(),
+          },
+        });
         headers['Content-Type'] = 'application/json';
       } else {
-        if (!file) throw new Error("File is required for Mint mode.");
+        if (!file) throw new Error('Invoice file is required for Mint mode.');
         body = new FormData();
         body.append('file', file);
-        body.append('recordData', JSON.stringify(formData));
+        body.append('recordData', JSON.stringify({
+          txId: formData.txId,
+          amount: formData.amount,
+          fromAccount: formData.fromAccount,
+          toAccount: formData.toAccount,
+        }));
       }
 
-      const res = await fetch(`${apiBase}${path}`, {
-        method: 'POST',
-        headers: headers,
-        body: body,
-      });
-
+      const res = await fetch(`${API_BASE}${path}`, { method: 'POST', headers, body });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to create record');
-
-      if (mode === 'basic') {
-        const verificationUrl = `${window.location.origin}/verify/${data.dataHash}`;
-        const qr = await QRCode.toDataURL(verificationUrl);
-        setQrCode(qr);
-      }
-      setSuccess(true);
+      if (!res.ok) throw new Error(data.error || 'Submission failed');
+      setResult(data);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -90,11 +87,24 @@ export default function CreateRecord() {
     }
   };
 
-  const downloadQR = () => {
-    const link = document.createElement('a');
-    link.href = qrCode;
-    link.download = `${formData.patientName.replace(/\s+/g, '_')}_QR.png`;
-    link.click();
+  const runSimulation = async (scenario) => {
+    setSimLoading(scenario);
+    setError(null);
+    setResult(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/demo/simulate`, {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ scenario }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Simulation failed');
+      setResult({ message: data.message, simulated: data.results });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSimLoading('');
+    }
   };
 
   return (
@@ -104,34 +114,46 @@ export default function CreateRecord() {
       </Link>
 
       <header>
-        <h1>Issue Secure Record</h1>
-        <p style={{ color: 'var(--text-muted)', lineHeight: '1.75' }}>Register a new immutable record with FinLance Protocol.</p>
+        <h1>Ingest & Simulate</h1>
+        <p style={{ color: 'var(--text-muted)', lineHeight: '1.75' }}>Submit manual transactions, register Mint invoices, or trigger live fraud scenarios.</p>
       </header>
+
+      <div className="card" style={{ padding: '1.25rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <Zap size={16} color="var(--primary)" />
+            <strong style={{ fontSize: '0.85rem' }}>Live Attack Simulator</strong>
+          </div>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-outline" disabled={!!simLoading} onClick={() => runSimulation('normal')}>
+              {simLoading === 'normal' ? 'Running...' : 'Normal Traffic'}
+            </button>
+            <button type="button" className="btn btn-outline" disabled={!!simLoading} onClick={() => runSimulation('ato_mule_ring')}>
+              {simLoading === 'ato_mule_ring' ? 'Running...' : 'ATO + Mule Ring'}
+            </button>
+            <button type="button" className="btn btn-outline" disabled={!!simLoading} onClick={() => runSimulation('circular_loop')}>
+              {simLoading === 'circular_loop' ? 'Running...' : 'Circular Loop'}
+            </button>
+          </div>
+        </div>
+      </div>
 
       <div className="flex gap-4">
         <button
-          className={`btn ${mode === 'basic' ? '' : 'btn-outline'}`}
+          type="button"
+          className={`btn ${mode === 'transaction' ? '' : 'btn-outline'}`}
           style={{ flex: 1 }}
-          onClick={() => {
-            setMode('basic');
-            setSuccess(false);
-            setQrCode(null);
-            setError(null);
-          }}
+          onClick={() => { setMode('transaction'); setResult(null); setError(null); }}
         >
-          Basic Mode (QR)
+          Manual Transaction
         </button>
         <button
+          type="button"
           className={`btn ${mode === 'mint' ? '' : 'btn-outline'}`}
           style={{ flex: 1 }}
-          onClick={() => {
-            setMode('mint');
-            setSuccess(false);
-            setQrCode(null);
-            setError(null);
-          }}
+          onClick={() => { setMode('mint'); setResult(null); setError(null); }}
         >
-          Mint Mode (File)
+          Mint Invoice (File)
         </button>
       </div>
 
@@ -140,178 +162,105 @@ export default function CreateRecord() {
           <form onSubmit={handleSubmit} className="space-y-8">
             {mode === 'mint' && (
               <section style={{ padding: '1.5rem', border: '1px solid var(--border)', borderRadius: '8px', background: 'var(--surface)' }}>
-                <h3>Document Attachment</h3>
-                <div style={{ position: 'relative' }}>
-                  <input
-                    type="file"
-                    id="mint-file-input"
-                    style={{ display: 'none' }}
-                    onChange={(e) => setFile(e.target.files[0])}
-                    required
-                  />
-                  <label htmlFor="mint-file-input" className={`file-upload-label${file ? ' has-file' : ''}`}
-                    style={{ paddingRight: file ? '2.75rem' : undefined }}>
-                    <Paperclip size={16} style={{ flexShrink: 0 }} />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
-                      {file ? file.name : 'Click to attach document (PDF or Image)'}
-                    </span>
-                  </label>
-                  {file && (
-                    <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setFile(null); const i = document.getElementById('mint-file-input'); if (i) i.value = ''; }}
-                      style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px', color: '#22c55e', fontSize: '1rem', lineHeight: 1 }}
-                      title="Remove file">
-                      ×
-                    </button>
-                  )}
-                </div>
+                <h3>Invoice Attachment</h3>
+                <input type="file" id="mint-file-input" style={{ display: 'none' }} onChange={(e) => setFile(e.target.files[0])} required />
+                <label htmlFor="mint-file-input" className={`file-upload-label${file ? ' has-file' : ''}`}>
+                  <Paperclip size={16} />
+                  <span>{file ? file.name : 'Click to attach invoice (PDF or Image)'}</span>
+                </label>
               </section>
             )}
 
             <section>
-              <h3>Patient Identity</h3>
+              <h3>Transaction Details</h3>
               <div className="form-group">
-                <div className="form-full">
-                  <label>Full Name<Req /></label>
-                  <input name="patientName" placeholder="Mr. Krishna" onChange={handleChange} onKeyDown={onlyLetters} pattern="[A-Za-z\s]+" required />
+                <div>
+                  <label htmlFor="tx-id">Transaction ID {mode === 'mint' ? <Req /> : <span style={{ fontSize: '0.8em', color: 'var(--text-muted)' }}>optional</span>}</label>
+                  <input id="tx-id" name="txId" placeholder="TXN-9048" value={formData.txId} onChange={handleChange} required={mode === 'mint'} />
                 </div>
                 <div>
-                  <label>Register Number<Req /></label>
-                  <input name="registerNumber" placeholder="ID-123456" onChange={handleChange} onKeyDown={onlyAlphaNum} pattern="[A-Za-z0-9\-]+" required />
+                  <label htmlFor="tx-amount">Amount (INR)<Req /></label>
+                  <input id="tx-amount" name="amount" type="number" min="1" step="1" placeholder="e.g. 45000" value={formData.amount} onChange={handleChange} required />
                 </div>
                 <div>
-                  <label>Date of Birth<Req /></label>
-                  <div style={{ position: 'relative' }}>
-                    <input name="dob" type="date" onChange={handleChange} required style={{ cursor: 'pointer' }} />
-                    <Calendar size={16} style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: 'var(--text-muted)' }} />
-                  </div>
+                  <label htmlFor="tx-from">From Account<Req /></label>
+                  <input id="tx-from" name="fromAccount" placeholder="ACC-101" value={formData.fromAccount} onChange={handleChange} required />
                 </div>
                 <div>
-                  <label>Gender<Req /></label>
-                  <select name="gender" onChange={handleChange} required>
-                    <option value="">Select</option>
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                  </select>
+                  <label htmlFor="tx-to">To Account / Merchant<Req /></label>
+                  <input id="tx-to" name="toAccount" placeholder="MERCH-889" value={formData.toAccount} onChange={handleChange} required />
                 </div>
-                <div>
-                  <label>Blood Group<Req /></label>
-                  <select name="bloodGroup" onChange={handleChange} required>
-                    <option value="">Select</option>
-                    <option value="A+">A+</option>
-                    <option value="A-">A-</option>
-                    <option value="B+">B+</option>
-                    <option value="B-">B-</option>
-                    <option value="AB+">AB+</option>
-                    <option value="AB-">AB-</option>
-                    <option value="O+">O+</option>
-                    <option value="O-">O-</option>
-                  </select>
-                </div>
-              </div>
-            </section>
 
-            <section>
-              <h3>Clinical Context</h3>
-              <div className="form-group">
-                <div>
-                  <label>Record Type<Req /></label>
-                  <select name="recordType" onChange={handleChange} required>
-                    <option value="">Select</option>
-                    <option value="Lab Report">Lab Report</option>
-                    <option value="Prescription">Prescription</option>
-                    <option value="Discharge">Discharge</option>
-                  </select>
-                </div>
-                <div>
-                  <label>Procedure / Consultation / Medication Costs (INR) <span style={{ fontWeight: 400, color: 'var(--text-muted)', fontSize: '0.8em' }}>optional</span></label>
-                  <input
-                    name="medCosts"
-                    type="number"
-                    min="0"
-                    step="1"
-                    placeholder="e.g. 4500"
-                    onChange={handleChange}
-                  />
-                </div>
-                <div>
-                  <label>Consulting Doctor<Req /></label>
-                  <input name="doctorName" placeholder="Dr. Kavinesh" onChange={handleChange} onKeyDown={onlyLetters} pattern="[A-Za-z\s\.]+" required />
-                </div>
-                <div>
-                  <label>Date of Issuance<Req /></label>
-                  <div style={{ position: 'relative' }}>
-                    <input name="issueDate" type="date" value={formData.issueDate} onChange={handleChange} required style={{ cursor: 'pointer' }} />
-                    <Calendar size={16} style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: 'var(--text-muted)' }} />
-                  </div>
-                </div>
-                <div className="form-full">
-                  <label>Clinical Observation<Req /></label>
-                  <textarea name="diagnosis" placeholder="Primary diagnosis and notes..." rows="3" onChange={handleChange} required />
-                </div>
+                {mode === 'transaction' && (
+                  <>
+                    <div>
+                      <label htmlFor="tx-channel">Channel<Req /></label>
+                      <select id="tx-channel" name="channel" value={formData.channel} onChange={handleChange}>
+                        <option value="UPI">UPI</option>
+                        <option value="IMPS">IMPS</option>
+                        <option value="NEFT">NEFT</option>
+                        <option value="CARD">CARD</option>
+                        <option value="WALLET">WALLET</option>
+                        <option value="MERCHANT">MERCHANT</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="tx-cat">Merchant Category</label>
+                      <select id="tx-cat" name="merchantCategory" value={formData.merchantCategory} onChange={handleChange}>
+                        <option value="Retail">Retail</option>
+                        <option value="Utilities">Utilities</option>
+                        <option value="Travel">Travel</option>
+                        <option value="High-Risk">High-Risk</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="tx-dev">Device ID</label>
+                      <input id="tx-dev" name="deviceId" placeholder="DEV-X99" value={formData.deviceId} onChange={handleChange} />
+                    </div>
+                    <div>
+                      <label htmlFor="tx-ip">IP Address</label>
+                      <input id="tx-ip" name="ipAddress" placeholder="172.16.8.44" value={formData.ipAddress} onChange={handleChange} />
+                    </div>
+                    <div>
+                      <label htmlFor="tx-geo">Location</label>
+                      <input id="tx-geo" name="geo" placeholder="Chennai, IN" value={formData.geo} onChange={handleChange} />
+                    </div>
+                    <div>
+                      <label htmlFor="tx-time">Timestamp</label>
+                      <input id="tx-time" name="timestamp" type="datetime-local" value={formData.timestamp} onChange={handleChange} />
+                    </div>
+                  </>
+                )}
               </div>
             </section>
 
             <button type="submit" className="btn w-full" disabled={loading}>
-              {loading ? 'Processing...' : `Issue ${mode === 'mint' ? 'Minted' : 'Basic'} Record`}
+              {loading ? 'Scoring...' : mode === 'mint' ? 'Register Mint Invoice' : 'Ingest & Score Transaction'}
             </button>
           </form>
         </div>
 
-        <div className="space-y-8">
-          {mode === 'basic' ? (
-            <div className="card text-center flex flex-col items-center">
-              <h3>QR Code</h3>
-              {qrCode ? (
-                <div className="space-y-6">
-                  <div className="p-4 bg-white border rounded-lg inline-block">
-                    <img src={qrCode} alt="QR" className="w-48 h-48" />
-                  </div>
-                  <button onClick={downloadQR} className="btn btn-outline w-full">
-                    Download QR Code
-                  </button>
-                </div>
-              ) : (
-                <div style={{ padding: '3rem', border: '2px dashed var(--border)', borderRadius: '12px', color: 'var(--text-muted)' }}>
-                  <p style={{ fontSize: '0.75rem' }}>Complete form to generate QR Code.</p>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="card text-center flex flex-col items-center gap-4">
-              <h3>File Seal</h3>
-              {success ? (
-                <div className="alert alert-success" style={{ flexDirection: 'column', alignItems: 'center', padding: '1.5rem', textAlign: 'center', width: '100%' }}>
-                  <CheckCircle size={36} />
-                  <div>
-                    <p className="alert-title">File Sealed</p>
-                    <p style={{ fontSize: '0.8rem' }}>The document hash is anchored. Upload this same file to Mint verification to prove authenticity.</p>
-                  </div>
-                </div>
-              ) : (
-                <div style={{ padding: '3rem', border: '2px dashed var(--border)', borderRadius: '12px', color: 'var(--text-muted)', width: '100%' }}>
-                  <p style={{ fontSize: '0.75rem' }}>Attach document and submit to seal.</p>
-                </div>
-              )}
-            </div>
-          )}
-
+        <div className="space-y-6">
           {error && (
-            <div className="alert alert-error">
-              <AlertCircle size={20} style={{ flexShrink: 0, marginTop: '2px' }} />
-              <div>
-                <p className="alert-title">Failed</p>
-                <p>{error}</p>
+            <div className="card" style={{ borderColor: '#ef4444' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#ef4444', fontWeight: 700 }}>
+                <AlertCircle size={18} /> {error}
               </div>
             </div>
           )}
 
-          {success && (
-            <div className="alert alert-success">
-              <CheckCircle size={20} style={{ flexShrink: 0, marginTop: '2px' }} />
-              <div>
-                <p className="alert-title">Record Anchored</p>
-                <p>This record has been cryptographically sealed and stored.</p>
+          {result && (
+            <div className="card">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#22c55e', fontWeight: 700, marginBottom: '0.75rem' }}>
+                <CheckCircle size={18} /> {result.message}
               </div>
+              {result.txId && <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>TXN ID: <strong>{result.txId}</strong></p>}
+              {result.fraud && <FraudPanel fraud={result.fraud} />}
+              {result.simulated && (
+                <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>
+                  Open the <strong>Anomalies</strong> dashboard to inspect the flagged queue and Cytoscape fraud map.
+                </p>
+              )}
             </div>
           )}
         </div>

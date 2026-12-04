@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "crypto-js": "^4.2.0",
+    "cytoscape": "^3.35.0",
     "html5-qrcode": "^2.3.8",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.12.0",

@@ -1,16 +1,17 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Navbar from './components/Navbar';
-import VerificationPage from './components/VerificationPage';
-import CreateRecord from './components/CreateRecord';
-import BulkUpload from './components/BulkUpload';
-import Profile from './pages/Profile';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import AuthGate from './pages/AuthGate';
-import AdminDashboard from './pages/AdminDashboard';
-import VerifierDashboard from './pages/VerifierDashboard';
+
+const VerificationPage = lazy(() => import('./components/VerificationPage'));
+const CreateRecord = lazy(() => import('./components/CreateRecord'));
+const BulkUpload = lazy(() => import('./components/BulkUpload'));
+const Profile = lazy(() => import('./pages/Profile'));
+const Login = lazy(() => import('./pages/Login'));
+const Register = lazy(() => import('./pages/Register'));
+const AuthGate = lazy(() => import('./pages/AuthGate'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const VerifierDashboard = lazy(() => import('./pages/VerifierDashboard'));
 
 // Guard: redirect logged-in users away from login/register
 function GuestOnly({ children }) {
@@ -82,6 +83,7 @@ function AppRoutes() {
       <Navbar />
 
       <main className="container" style={{ paddingTop: '3rem', paddingBottom: '3rem' }}>
+        <Suspense fallback={<div style={{ textAlign: 'center', padding: '4rem', color: 'var(--text-muted)' }}>Loading...</div>}>
         <Routes>
           {/* Home */}
           <Route path="/" element={
@@ -140,6 +142,7 @@ function AppRoutes() {
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/anomalies" element={<VerifierDashboard />} />
         </Routes>
+        </Suspense>
       </main>
 
       <footer className="footer">

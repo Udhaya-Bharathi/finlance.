@@ -1,199 +1,162 @@
 /**
  * fraud.js - FinLance Fraud Intelligence Engine
- *
- * computeRiskScore(record, db) -> { score: 0-100, grade, flags }
- *
- * Score starts at 100 (clean). Each flag deducts points.
- * Grade: A (90-100) | B (75-89) | C (55-74) | D (<55)
- *
- * 7 Signals:
- *  1. Cross-issuer duplicate hash              (-50)
- *  2. Same register number, diff issuers       (-35)
- *  3. Same patient name+DOB, diff issuers      (-25)
- *  4. High verification frequency              (-10)
- *  5. Missing critical identity fields         (-5 each, max -15)
- *  6. Billing anomaly vs procedure avg         (-25 critical / -10 moderate)
- *  7. Simultaneous billing collision (same day)(-40)
+ * Combines 7 behavioral & graph signals + Pure-JS Isolation Forest + adaptive trustOffset.
  */
 
-const { BILLING_BASELINES } = require('./config/baselines');
+const { CHANNEL_BASELINES } = require('./config/baselines');
+const {
+    buildTransactionGraph,
+    detectCycle,
+    detectPassThrough,
+    detectSharedDeviceOrIp,
+    detectFakeMerchantFanIn,
+} = require('./graph');
+const { IsolationForest, extractFeatureVector } = require('./ml/isolationForest');
 
-async function computeRiskScore(record, db, preloaded = null) {
+function routeDecision(score, billingRatio) {
+    if (score >= 95 && (billingRatio === null || billingRatio <= 1.5)) return 'EXPRESS_APPROVAL';
+    if (score >= 90) return 'STANDARD_CLEARED';
+    return 'INVESTIGATOR_QUEUE';
+}
+
+async function computeRiskScore(tx, db, preloaded = null) {
     const flags = [];
     let deduction = 0;
 
-    let candidateRecords = preloaded?.allRecords;
-    if (!candidateRecords) {
-        const orConditions = [];
-        if (record.dataHash) orConditions.push({ dataHash: record.dataHash });
-        if (record.fileHash) orConditions.push({ fileHash: record.fileHash });
-        if (record.registerNumber) orConditions.push({ registerNumber: record.registerNumber });
-        if (record.patientName) orConditions.push({ patientName: record.patientName });
-        if (record.issueDate) orConditions.push({ issueDate: record.issueDate });
+    const allTransactions = preloaded?.allRecords
+        || await db.collection('transactions').find({}).limit(5000).toArray();
+    const graph = preloaded?.graph || buildTransactionGraph(allTransactions);
 
-        if (orConditions.length > 0) {
-            candidateRecords = await db.collection('medical_records').find({ $or: orConditions }).limit(1000).toArray();
-        } else {
-            candidateRecords = await db.collection('medical_records').find({}).limit(500).toArray();
-        }
-    }
+    const profile = preloaded?.profileMap?.get(tx.fromAccount)
+        || (tx.fromAccount ? await db.collection('account_profiles').findOne({ accountId: tx.fromAccount }) : null);
 
-    // Signal 1: Cross-issuer duplicate hash
-    const matchingHash = candidateRecords.filter(r =>
-        (record.dataHash && (r.dataHash === record.dataHash || r.fileHash === record.dataHash)) ||
-        (record.fileHash && (r.fileHash === record.fileHash || r.dataHash === record.fileHash))
-    );
-    const hashIssuers = [...new Set(matchingHash.map(r => r.issuerUsername).filter(Boolean))];
-    if (hashIssuers.length > 1) {
-        const issuerLabels = matchingHash
-            .filter(r => r.issuerUsername)
-            .map(r => r.issuerProfile?.fullName ? `${r.issuerProfile.fullName} (${r.issuerUsername})` : r.issuerUsername);
-        const uniqueLabels = [...new Set(issuerLabels)];
+    // Signal 1: Account Takeover (ATO) - unseen device/IP + odd hour or amount spike
+    const isNewDevice = profile?.knownDevices?.length && tx.deviceId && !profile.knownDevices.includes(tx.deviceId);
+    const isNewIp = profile?.knownIps?.length && tx.ipAddress && !profile.knownIps.includes(tx.ipAddress);
+    const ts = new Date(tx.timestamp || tx.createdAt || Date.now());
+    const hour = Number.isNaN(ts.getTime()) ? 12 : ts.getHours();
+    const oddHour = hour >= 0 && hour <= 5;
+    if ((isNewDevice || isNewIp) && (oddHour || (profile?.avgAmount && parseFloat(tx.amount) > profile.avgAmount * 2))) {
         flags.push({
-            type: 'CROSS_ISSUER_HASH',
+            type: 'ACCOUNT_TAKEOVER',
             severity: 'critical',
-            message: `This record's cryptographic fingerprint was registered by ${uniqueLabels.length} different issuers: ${uniqueLabels.join(', ')}.`,
+            message: `Unrecognized ${isNewDevice ? 'device' : 'IP'} (${tx.deviceId || tx.ipAddress}) used for ${tx.fromAccount} during anomalous activity.`,
         });
-        deduction += 50;
+        deduction += 30;
     }
 
-    // Signal 2: Same register number, different issuer
-    if (record.registerNumber) {
-        const sameReg = candidateRecords.filter(r =>
-            r.registerNumber === record.registerNumber &&
-            r.issuerUsername && record.issuerUsername &&
-            r.issuerUsername !== record.issuerUsername
-        );
-        const regIssuers = [...new Set(sameReg.map(r => r.issuerUsername))];
-        if (regIssuers.length > 0) {
-            const regLabels = sameReg.map(r =>
-                r.issuerProfile?.fullName ? `${r.issuerProfile.fullName} (${r.issuerUsername})` : r.issuerUsername
-            );
-            const uniqueRegLabels = [...new Set(regLabels)];
-            flags.push({
-                type: 'DUPLICATE_REGISTER_NUMBER',
-                severity: 'high',
-                message: `Register number "${record.registerNumber}" also appears in records issued by: ${uniqueRegLabels.join(', ')}.`,
-            });
-            deduction += 35;
-        }
+    // Signal 2: Behavioral & Channel Amount Anomaly
+    const amount = parseFloat(tx.amount) || 0;
+    const channelAvg = CHANNEL_BASELINES[tx.channel]?.avg || 5000;
+    const baselineAvg = profile?.avgAmount || channelAvg;
+    const billingRatio = baselineAvg > 0 && amount > 0 ? Number((amount / baselineAvg).toFixed(2)) : null;
+
+    if (billingRatio !== null && billingRatio >= 3.0) {
+        flags.push({
+            type: 'AMOUNT_ANOMALY_CRITICAL',
+            severity: 'critical',
+            message: `Amount Rs. ${amount.toLocaleString('en-IN')} is ${billingRatio}x the expected baseline (Rs. ${Math.round(baselineAvg).toLocaleString('en-IN')}).`,
+        });
+        deduction += 25;
+    } else if (billingRatio !== null && billingRatio >= 1.8) {
+        flags.push({
+            type: 'AMOUNT_ANOMALY_MODERATE',
+            severity: 'medium',
+            message: `Amount Rs. ${amount.toLocaleString('en-IN')} is ${billingRatio}x the typical ${tx.channel || 'channel'} baseline.`,
+        });
+        deduction += 10;
     }
 
-    // Signal 3: Same patient name + DOB, different issuers
-    if (record.patientName && record.dob) {
-        const nameNorm = record.patientName.trim().toLowerCase();
-        const collision = candidateRecords.filter(r =>
-            r.patientName &&
-            r.dob === record.dob &&
-            r.patientName.trim().toLowerCase() === nameNorm &&
-            r.issuerUsername && record.issuerUsername &&
-            r.issuerUsername !== record.issuerUsername
-        );
-        const collisionIssuers = [...new Set(collision.map(r => r.issuerUsername))];
-        if (collisionIssuers.length > 0) {
-            const collLabels = collision.map(r =>
-                r.issuerProfile?.fullName ? `${r.issuerProfile.fullName} (${r.issuerUsername})` : r.issuerUsername
-            );
-            const uniqueCollLabels = [...new Set(collLabels)];
-            flags.push({
-                type: 'PATIENT_COLLISION',
-                severity: 'high',
-                message: `Patient "${record.patientName}" (DOB ${record.dob}) has records from multiple providers: ${uniqueCollLabels.join(', ')}.`,
-            });
-            deduction += 25;
-        }
+    // Signal 3: Velocity / Smurfing (burst in last 1 hour)
+    const txTime = ts.getTime();
+    const oneHourAgo = txTime - 60 * 60 * 1000;
+    const senderEdges = graph.outEdges.get(tx.fromAccount) || [];
+    const recentOut = senderEdges.filter(e => {
+        const t = new Date(e.timestamp || e.createdAt || 0).getTime();
+        return t >= oneHourAgo && t <= txTime;
+    });
+    if (recentOut.length >= 4) {
+        flags.push({
+            type: 'VELOCITY_SMURFING',
+            severity: 'high',
+            message: `${recentOut.length} outgoing transactions from ${tx.fromAccount} within 1 hour. Possible structuring/smurfing.`,
+        });
+        deduction += 20;
     }
 
-    // Signal 4: High verification frequency (velocity)
-    if (record.dataHash || record.fileHash) {
-        const hash = record.dataHash || record.fileHash;
-        const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-        const allActions = preloaded?.verifiedActions || await db.collection('actions').find({ actionType: 'verified' }).limit(500).toArray();
-        const recentVerifications = allActions.filter(a =>
-            (a.details?.dataHash === hash || a.details?.fileHash === hash) &&
-            a.timestamp && new Date(a.timestamp) >= oneHourAgo
+    // Signal 4: Shared Device / IP Ring
+    const linkedAccounts = detectSharedDeviceOrIp(tx, graph);
+    if (linkedAccounts.length >= 1) {
+        flags.push({
+            type: 'SHARED_DEVICE_RING',
+            severity: 'high',
+            message: `Device or IP shared across ${linkedAccounts.length + 1} accounts: ${[tx.fromAccount, ...linkedAccounts].slice(0, 4).join(', ')}.`,
+        });
+        deduction += 25;
+    }
+
+    // Signal 5: Rapid Pass-Through Chain (A -> B -> C)
+    const passThrough = detectPassThrough(tx, graph);
+    if (passThrough) {
+        flags.push({
+            type: 'PASS_THROUGH_CHAIN',
+            severity: 'critical',
+            message: `Funds received from ${passThrough.upstreamAccount} (${passThrough.upstreamTxId}) forwarded within ${passThrough.minutesApart} min.`,
+        });
+        deduction += 35;
+    }
+
+    // Signal 6: Circular Laundering Loop (A -> B -> ... -> A)
+    const cycle = detectCycle(tx, graph);
+    if (cycle) {
+        flags.push({
+            type: 'CIRCULAR_LAUNDERING_LOOP',
+            severity: 'critical',
+            message: `Circular transfer loop detected: ${cycle.join(' -> ')}.`,
+        });
+        deduction += 40;
+    }
+
+    // Signal 7: Fake Merchant Fan-In
+    const fanInSenders = detectFakeMerchantFanIn(tx, graph);
+    if (fanInSenders.length >= 3 && (tx.merchantCategory === 'High-Risk' || tx.channel === 'MERCHANT' || linkedAccounts.length > 0)) {
+        flags.push({
+            type: 'FAKE_MERCHANT_FAN_IN',
+            severity: 'high',
+            message: `Destination ${tx.toAccount} received coordinated payouts from ${fanInSenders.length} distinct accounts within 1 hour.`,
+        });
+        deduction += 25;
+    }
+
+    // Pure-JS Isolation Forest ML Anomaly Score
+    let mlScore = 0;
+    let forest = preloaded?.forest;
+    if (!forest && allTransactions.length >= 6) {
+        forest = new IsolationForest({ numTrees: 24, sampleSize: 32 });
+        const vectors = allTransactions.slice(0, 200).map(r =>
+            extractFeatureVector(r, preloaded?.profileMap?.get(r.fromAccount), 1, (graph.outEdges.get(r.fromAccount) || []).length)
         );
-        if (recentVerifications.length >= 5) {
+        forest.fit(vectors);
+    }
+    if (forest) {
+        const point = extractFeatureVector(tx, profile, Math.max(1, recentOut.length), senderEdges.length);
+        mlScore = forest.score(point);
+        if (mlScore >= 0.72) {
             flags.push({
-                type: 'HIGH_VERIFICATION_FREQUENCY',
+                type: 'ML_ISOLATION_ANOMALY',
                 severity: 'medium',
-                message: `This record has been verified ${recentVerifications.length} times in the last hour.`,
+                message: `Isolation Forest anomaly score ${mlScore} indicates outlier behavior across amount, timing, and graph degree.`,
             });
             deduction += 10;
         }
     }
 
-    // Signal 5: Missing critical identity fields
-    const criticalFields = ['registerNumber', 'dob', 'doctorName'];
-    let missingPenalty = 0;
-    for (const field of criticalFields) {
-        if (!record[field] || record[field].toString().trim() === '') {
-            flags.push({
-                type: 'MISSING_FIELD',
-                severity: 'low',
-                message: `Field "${field}" is empty. Incomplete records present identity verification risk.`,
-            });
-            missingPenalty = Math.min(missingPenalty + 5, 15);
-        }
-    }
-    deduction += missingPenalty;
-
-    // Signal 6: Billing Anomaly vs benchmark
-    const medCosts = parseFloat(record.medCosts);
-    const baseline = BILLING_BASELINES[record.recordType];
-    if (baseline && !isNaN(medCosts) && medCosts > 0) {
-        const ratio = medCosts / baseline.avg;
-        if (ratio >= 2.5) {
-            flags.push({
-                type: 'BILLING_ANOMALY_CRITICAL',
-                severity: 'critical',
-                message: `Procedure cost of INR ${medCosts.toLocaleString('en-IN')} is ${ratio.toFixed(1)}x the typical ${baseline.label} average (INR ${baseline.avg.toLocaleString('en-IN')}). Likely inflated billing.`,
-            });
-            deduction += 25;
-        } else if (ratio >= 1.5) {
-            flags.push({
-                type: 'BILLING_ANOMALY_MODERATE',
-                severity: 'medium',
-                message: `Procedure cost of INR ${medCosts.toLocaleString('en-IN')} is ${ratio.toFixed(1)}x the typical ${baseline.label} average (INR ${baseline.avg.toLocaleString('en-IN')}). Above expected range.`,
-            });
-            deduction += 10;
-        }
-    }
-
-    // Signal 7: Simultaneous Billing Collision (same calendar date)
-    if (record.issueDate && record.issuerUsername) {
-        const nameNorm = record.patientName ? record.patientName.trim().toLowerCase() : null;
-        const sameDayOther = candidateRecords.filter(r =>
-            r.issuerUsername &&
-            r.issuerUsername !== record.issuerUsername &&
-            r.issueDate === record.issueDate &&
-            (
-                (record.registerNumber && r.registerNumber && r.registerNumber === record.registerNumber) ||
-                (nameNorm && r.patientName && record.dob &&
-                    r.dob === record.dob &&
-                    r.patientName.trim().toLowerCase() === nameNorm)
-            )
-        );
-        if (sameDayOther.length > 0) {
-            const sameDayLabels = sameDayOther.map(r =>
-                r.issuerProfile?.institution
-                    ? `${r.issuerProfile.institution} (${r.issuerUsername})`
-                    : r.issuerUsername
-            );
-            const uniqueSameDayLabels = [...new Set(sameDayLabels)];
-            flags.push({
-                type: 'SIMULTANEOUS_BILLING_COLLISION',
-                severity: 'critical',
-                message: `Patient "${record.patientName}" was billed by ${uniqueSameDayLabels.length + 1} different providers on ${record.issueDate}: also billed by ${uniqueSameDayLabels.join(', ')}. Strong ghost procedure indicator.`,
-            });
-            deduction += 40;
-        }
-    }
-
-    const score = Math.max(0, 100 - deduction);
+    const trustOffset = profile?.trustOffset || 0;
+    const score = Math.max(0, Math.min(100, 100 - deduction + trustOffset));
     const grade = score >= 90 ? 'A' : score >= 75 ? 'B' : score >= 55 ? 'C' : 'D';
+    const route = routeDecision(score, billingRatio);
 
-    return { score, grade, flags };
+    return { score, grade, route, mlScore, billingRatio, flags };
 }
 
-module.exports = { computeRiskScore };
+module.exports = { computeRiskScore, routeDecision };
